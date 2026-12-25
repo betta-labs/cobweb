@@ -136,3 +136,11 @@
 
 ### 刻意保留的 `bettagate` 引用
 - `internal/config/config.go`（legacy env 名）、`internal/gateway/headers/*`（legacy 头名）、`internal/webhook/dispatcher*.go`（双发签名）、`web/lib/storage.ts`（legacy 键）、`migrations/000001|000006|000007`（已应用迁移不改写）与本文档。
+
+### 收尾（helm 与提交）
+
+- `deploy/helm/cobweb/` 原先被 `.gitignore` 忽略（`# Unverified Helm Charts`），但 README 让用户直接 `cd deploy/helm/cobweb && helm install`。现已纳入版本管理，并补了两处实测缺陷：
+  - 新增 `templates/serviceaccount.yaml`：`values.yaml` 里 `serviceAccount.create: true`，Deployment 又引用 `serviceAccountName: cobweb`，但原本没有对应 ServiceAccount，Pod 会被调度器拒绝；同时 `automountServiceAccountToken: false`（网关不访问 K8s API）。
+  - `podAnnotations` 的 `prometheus.io/port` 由 `8080` 改为 `8081`：`/metrics` 挂在管理端口（`internal/app/app.go` 的 `adminRouter`），8080 只有 `/healthz`、`/readyz`。
+- 校验方式：`helm lint`（v3.16.2）通过、`helm template` 渲染出 ServiceAccount/ConfigMap/Secret/Service/Deployment/HPA/Ingress 七类资源；`helm template --set serviceAccount.create=false` 时不再渲染 ServiceAccount。
+- 提交：`f04d0ec refactor!: rename BettaGate to Cobweb with backward-compatible aliases`（210 文件）+ helm Chart 单独一笔。

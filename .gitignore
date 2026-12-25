@@ -50,5 +50,5 @@ logs/
 tmp/
 scratch/
 
-# Unverified Helm Charts & Deployment Assets
-deploy/helm/cobweb/
+# Local assistant workspace (memory, session scratch)
+.workbuddy/

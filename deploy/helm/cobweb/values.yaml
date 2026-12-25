@@ -1,0 +1,92 @@
+# Default values for cobweb.
+replicaCount: 2
+
+image:
+  repository: bettalabs/cobweb
+  pullPolicy: IfNotPresent
+  tag: "0.2.0"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# /metrics is served on the admin port (:8081), not the gateway port.
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8081"
+  prometheus.io/path: "/metrics"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+env:
+  COBWEB_ENV: "production"
+  COBWEB_GATEWAY_ADDR: ":8080"
+  COBWEB_ADMIN_ADDR: ":8081"
+  COBWEB_LOG_LEVEL: "info"
+  COBWEB_LOG_DEV: "false"
+
+secrets:
+  databaseUrl: "postgres://cobweb:cobweb_secret@postgres:5432/cobweb?sslmode=disable"
+  redisUrl: "redis://redis:6379/0"
+  masterSecret: "cobweb-helm-master-secret-32b-prod!"
+
+service:
+  type: ClusterIP
+  gatewayPort: 8080
+  adminPort: 8081
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+  hosts:
+    - host: gateway.ai.company.internal
+      paths:
+        - path: /
+          pathType: Prefix
+          port: 8080
+    - host: admin.ai.company.internal
+      paths:
+        - path: /
+          pathType: Prefix
+          port: 8081
+  tls: []
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: cobweb
+description: Enterprise-grade AI Gateway and Control Plane for High-Performance LLM Routing, PII Protection, and Quota Governance.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+keywords:
+  - ai-gateway
+  - llm-router
+  - openai-proxy
+  - pii-guardrail
+  - finops
+maintainers:
+  - name: Cobweb Team
+    email: contact@betta-labs.com

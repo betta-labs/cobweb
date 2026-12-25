@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cobweb.fullname" . }}
+  labels:
+    {{- include "cobweb.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.gatewayPort }}
+      targetPort: 8080
+      protocol: TCP
+      name: gateway
+    - port: {{ .Values.service.adminPort }}
+      targetPort: 8081
+      protocol: TCP
+      name: admin
+  selector:
+    {{- include "cobweb.selectorLabels" . | nindent 4 }}
