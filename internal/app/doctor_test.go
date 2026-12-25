@@ -37,13 +37,23 @@ func TestPrintDoctorReport(t *testing.T) {
 	}
 }
 
-func TestRunDoctor_MissingDBURLExitsNonZero(t *testing.T) {
-	t.Setenv("COBWEB_DATABASE_URL", "")
-	t.Setenv("BG_DATABASE_URL", "")
-	t.Setenv("DATABASE_URL", "")
+// TestRunDoctor_UnreachableDBExitsNonZero makes sure a broken database wiring is
+// reported as an unhealthy stack. The check points at a closed port on purpose:
+// clearing the env vars is not enough, because config then falls back to the
+// localhost development DSN, which resolves to a live Postgres whenever the
+// compose stack is up (exactly what happens in the E2E workflow, where this test
+// used to see `database PASS -> healthy=true -> exit 0`).
+func TestRunDoctor_UnreachableDBExitsNonZero(t *testing.T) {
+	const unreachable = "postgres://cobweb:cobweb@127.0.0.1:1/cobweb?sslmode=disable&connect_timeout=1"
+	for _, name := range []string{"COBWEB_DATABASE_URL", "BG_DATABASE_URL", "BETTAGATE_DB_URL", "DATABASE_URL"} {
+		t.Setenv(name, unreachable)
+	}
 	var buf bytes.Buffer
 	code := RunDoctor(context.Background(), []string{"--json"}, &buf)
 	if code != 1 {
 		t.Fatalf("expected exit 1 when database is unreachable, got %d (%s)", code, buf.String())
+	}
+	if !strings.Contains(buf.String(), `"database"`) || !strings.Contains(buf.String(), `"status":"FAIL"`) {
+		t.Fatalf("expected a FAIL database check in the report, got %s", buf.String())
 	}
 }

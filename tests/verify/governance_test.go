@@ -36,14 +36,18 @@ func TestTPMEnforcement(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = c.del(adminBase + "/providers/" + prov.ID) })
 
-	// 2. API Key with low TPM limit (20 tokens/min)
-	// Mock upstream returns 15 tokens per request.
-	// So 1st request should pass, 2nd should fail.
+	// 2. API Key with low TPM budget.
+	// TPM is fed by ACTUAL upstream usage (middleware/key_limits.go: the window
+	// is pre-checked with `used >= limit` and updated after the response), so a
+	// request's cost is only known once it completed: the request that crosses
+	// the budget is allowed and the *next* one is rejected. The mock upstream
+	// bills 15 tokens per call, so a 10-token budget guarantees that the first
+	// request overshoots the window and the second one is denied.
 	var key struct {
 		ID     string `json:"id"`
 		RawKey string `json:"raw_key"`
 	}
-	tpmLimit := 20
+	tpmLimit := 10
 	if err := c.post(adminBase+"/api-keys", map[string]any{
 		"name": "tpm-key", "tpm_limit": tpmLimit,
 	}, &key); err != nil {
