@@ -85,8 +85,12 @@ cd deploy/helm/cobweb
 # 安装到 Kubernetes 集群
 helm install cobweb . -n ai-gateway --create-namespace \
   --set ingress.hosts[0].host=gateway.ai.yourcompany.com \
+  --set ingress.hosts[1].host=admin.ai.yourcompany.com \
   --set secrets.masterSecret="your-secure-32b-master-secret!"
 ```
+
+> `values.yaml` 默认有两个 ingress host（gateway `:8080`、admin `:8081`）。用 `--set`
+> 覆盖 `ingress.hosts` 会替换整个列表，必须两条都写，否则控制台域名会从 Ingress 中消失。
 
 ---
 

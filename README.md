@@ -65,8 +65,13 @@ cd deploy/helm/cobweb
 
 helm install cobweb . -n ai-gateway --create-namespace \
   --set ingress.hosts[0].host=gateway.ai.yourcompany.com \
+  --set ingress.hosts[1].host=admin.ai.yourcompany.com \
   --set secrets.masterSecret="your-secure-32b-master-secret!"
 ```
+
+> `values.yaml` ships two ingress hosts (gateway `:8080`, admin `:8081`). Overriding
+> `ingress.hosts` replaces the whole list, so set both entries — otherwise the console
+> host disappears from the Ingress.
 
 ---
 
