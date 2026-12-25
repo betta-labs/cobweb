@@ -21,6 +21,7 @@ export default function ProjectsPage() {
     const [name, setName] = useState("");
     const [type, setType] = useState("team");
     const [description, setDescription] = useState("");
+    const [monthlyBudget, setMonthlyBudget] = useState("");
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -31,6 +32,7 @@ export default function ProjectsPage() {
     const [editName, setEditName] = useState("");
     const [editType, setEditType] = useState("team");
     const [editDesc, setEditDesc] = useState("");
+    const [editBudget, setEditBudget] = useState("");
 
     // Project members modal
     const [memberProj, setMemberProj] = useState<Project | null>(null);
@@ -61,15 +63,18 @@ export default function ProjectsPage() {
         if (!name.trim()) return;
         setSubmitting(true);
         try {
+            const parsedBudget = monthlyBudget.trim() ? parseFloat(monthlyBudget) : undefined;
             await api.createProject({
                 name: name.trim(),
                 ...(type ? { type: type.trim() } : {}),
                 ...(description ? { description: description.trim() } : {}),
+                ...(parsedBudget !== undefined && !Number.isNaN(parsedBudget) ? { monthly_budget_usd: parsedBudget } : {}),
             });
             toast.success(t("projects.created"));
             setName("");
             setType("team");
             setDescription("");
+            setMonthlyBudget("");
             setShowModal(false);
             void load();
         } catch (err: unknown) {
@@ -83,11 +88,13 @@ export default function ProjectsPage() {
         e.preventDefault();
         if (!editingProj || !editName.trim()) return;
         try {
+            const parsedBudget = editBudget.trim() ? parseFloat(editBudget) : undefined;
             await api.updateProject(editingProj.id, {
                 name: editName.trim(),
                 type: editType,
                 description: editDesc.trim(),
                 status: editingProj.status || "active",
+                ...(parsedBudget !== undefined && !Number.isNaN(parsedBudget) ? { monthly_budget_usd: parsedBudget } : {}),
             });
             toast.success(t("common.saved"));
             setEditingProj(null);
@@ -186,6 +193,13 @@ export default function ProjectsPage() {
             ),
         },
         {
+            key: "budget",
+            header: t("apikeys.monthlyBudget"),
+            render: (p: Project) => (
+                <Mono>{p.monthly_budget_usd !== undefined ? `$${p.monthly_budget_usd.toFixed(2)}/mo` : t("applications.noBudget")}</Mono>
+            ),
+        },
+        {
             key: "status",
             header: t("projects.colStatus"),
             render: (p: Project) => (
@@ -215,6 +229,7 @@ export default function ProjectsPage() {
                             setEditName(p.name);
                             setEditType(p.type || "team");
                             setEditDesc(p.description || "");
+                            setEditBudget(p.monthly_budget_usd !== undefined ? String(p.monthly_budget_usd) : "");
                         }}
                     >
                         {t("providers.edit")}
@@ -287,6 +302,18 @@ export default function ProjectsPage() {
                             onChange={(e) => setDescription(e.target.value)}
                         />
                     </div>
+                    <div className="form-group">
+                        <label className="form-label">{t("apikeys.budgetLabel")}</label>
+                        <input
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder={t("apikeys.budgetPlaceholder")}
+                            value={monthlyBudget}
+                            onChange={(e) => setMonthlyBudget(e.target.value)}
+                        />
+                    </div>
                     <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1.5rem" }}>
                         <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
                             {t("common.cancel")}
@@ -316,6 +343,18 @@ export default function ProjectsPage() {
                     <div className="form-group">
                         <label className="form-label">{t("common.description")}</label>
                         <input className="form-input" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
+                    </div>
+                    <div className="form-group">
+                        <label className="form-label">{t("apikeys.budgetLabel")}</label>
+                        <input
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder={t("apikeys.budgetPlaceholder")}
+                            value={editBudget}
+                            onChange={(e) => setEditBudget(e.target.value)}
+                        />
                     </div>
                     <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1.5rem" }}>
                         <Button variant="secondary" type="button" onClick={() => setEditingProj(null)}>

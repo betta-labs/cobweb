@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainPrompt "github.com/betta-labs/bettagate/internal/domain/prompt"
+	domainPrompt "github.com/betta-labs/cobweb/internal/domain/prompt"
 )
 
 type PromptRepository struct {

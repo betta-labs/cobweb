@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/betta-labs/bettagate/internal/auth"
-	domainAPIKey "github.com/betta-labs/bettagate/internal/domain/apikey"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/auth"
+	domainAPIKey "github.com/betta-labs/cobweb/internal/domain/apikey"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 

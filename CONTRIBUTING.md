@@ -1,8 +1,8 @@
-# Contributing to BettaGate
+# Contributing to Cobweb
 
-Thank you for your interest in contributing to **BettaGate**! We welcome bug reports, feature requests, documentation improvements, and pull requests from developers around the world.
+Thank you for your interest in contributing to **Cobweb**! We welcome bug reports, feature requests, documentation improvements, and pull requests from developers around the world.
 
-BettaGate is an **enterprise AI Gateway**: a reliable, unified, OpenAI-compatible infrastructure for managing, routing, and observing multiple AI providers.
+Cobweb is an **enterprise AI Gateway**: a reliable, unified, OpenAI-compatible infrastructure for managing, routing, and observing multiple AI providers.
 
 ---
 
@@ -33,8 +33,8 @@ Before submitting code, please ensure your contribution adheres to our core arch
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/betta-labs/bettagate.git
-   cd bettagate
+   git clone https://github.com/betta-labs/cobweb.git
+   cd cobweb
    ```
 
 2. **Start backing services (PostgreSQL & Redis)**:
@@ -48,7 +48,7 @@ Before submitting code, please ensure your contribution adheres to our core arch
    ```
    Or run directly:
    ```bash
-   go run ./cmd/bettagate
+   go run ./cmd/cobweb
    ```
 
 4. **Run unit tests**:

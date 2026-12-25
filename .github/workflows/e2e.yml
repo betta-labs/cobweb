@@ -14,7 +14,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Start BettaGate stack
+      - name: Start Cobweb stack
         run: |
           docker compose up -d --build || {
             echo "=== first attempt failed; retrying after teardown ==="

@@ -1,20 +1,20 @@
-name: bettagate
+name: cobweb
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: bettagate-postgres
+    container_name: cobweb-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: bettagate
-      POSTGRES_PASSWORD: bettagate
-      POSTGRES_DB: bettagate
+      POSTGRES_USER: cobweb
+      POSTGRES_PASSWORD: cobweb
+      POSTGRES_DB: cobweb
     ports:
       - "5432:5432"
     volumes:
-      - bettagate_pgdata:/var/lib/postgresql/data
+      - cobweb_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bettagate -d bettagate"]
+      test: ["CMD-SHELL", "pg_isready -U cobweb -d cobweb"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,7 +24,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: bettagate-gateway
+    container_name: cobweb-gateway
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -32,11 +32,11 @@ services:
       - "8080:8080" # Data plane
       - "8081:8081" # Admin control plane & metrics
     environment:
-      BG_DATABASE_URL: postgres://bettagate:bettagate@postgres:5432/bettagate?sslmode=disable
+      COBWEB_DATABASE_URL: postgres://cobweb:cobweb@postgres:5432/cobweb?sslmode=disable
       # Override in production (set it in .env or export it): >= 32 bytes,
       # backed up — it encrypts provider credentials at rest.
-      BG_SECURITY_MASTER_SECRET: ${BG_SECURITY_MASTER_SECRET:-e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5}
-      BG_LOG_LEVEL: info
+      COBWEB_SECURITY_MASTER_SECRET: ${COBWEB_SECURITY_MASTER_SECRET:-e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5}
+      COBWEB_LOG_LEVEL: info
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,7 +45,7 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile
-    container_name: bettagate-web
+    container_name: cobweb-web
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -57,5 +57,5 @@ services:
       - gateway
 
 volumes:
-  bettagate_pgdata:
+  cobweb_pgdata:
     driver: local

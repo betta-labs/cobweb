@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 // RawResponses proxies the OpenAI Responses API (/v1/responses) transparently,

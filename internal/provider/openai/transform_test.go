@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestTransformRequest_PreservesVisionPartsAndToolCalls(t *testing.T) {

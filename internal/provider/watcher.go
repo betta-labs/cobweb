@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -14,7 +14,7 @@ type providerNotifyPayload struct {
 	ProviderID string `json:"provider_id"`
 }
 
-// StartProviderWatcher listens on PostgreSQL channel bettagate_provider_changed
+// StartProviderWatcher listens on PostgreSQL channel cobweb_provider_changed
 // and invokes onInvalidate across every gateway replica whenever provider
 // settings (base_url, metadata/outbound_proxy, status) or encrypted credentials change.
 func StartProviderWatcher(ctx context.Context, pool *pgxpool.Pool, onInvalidate func(providerID string)) error {
@@ -40,7 +40,7 @@ func StartProviderWatcher(ctx context.Context, pool *pgxpool.Pool, onInvalidate 
 				}
 			}
 
-			if _, err = conn.Exec(ctx, "LISTEN bettagate_provider_changed"); err != nil {
+			if _, err = conn.Exec(ctx, "LISTEN cobweb_provider_changed"); err != nil {
 				conn.Release()
 				select {
 				case <-ctx.Done():
@@ -50,7 +50,7 @@ func StartProviderWatcher(ctx context.Context, pool *pgxpool.Pool, onInvalidate 
 				}
 			}
 
-			logger.Info(ctx, "provider watcher: listening on bettagate_provider_changed")
+			logger.Info(ctx, "provider watcher: listening on cobweb_provider_changed")
 
 			for {
 				notif, err := conn.Conn().WaitForNotification(ctx)

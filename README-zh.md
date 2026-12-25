@@ -1,4 +1,4 @@
-# BettaGate (中文)
+# Cobweb (中文)
 
 **企业级高性能 AI Gateway 与控制面** — 面向企业多模型、多智能体（Agent）工作负载的低延迟、透明、安全管控基础设施。
 
@@ -8,9 +8,9 @@
 
 ---
 
-## 为什么企业选择 BettaGate？（核心差异化优势）
+## 为什么企业选择 Cobweb？（核心差异化优势）
 
-| 评测维度 | BettaGate (Go 1.26+) | LiteLLM (Python) | Portkey (Node.js) | One-API / new-api |
+| 评测维度 | Cobweb (Go 1.26+) | LiteLLM (Python) | Portkey (Node.js) | One-API / new-api |
 |---|:---:|:---:|:---:|:---:|
 | **架构与性能** | **纯 Go 原生高并发，P50 < 0.03ms** | Python/FastAPI，开销大 | Node.js 单线程 | Go/Gin 基础聚合 |
 | **流式传输保证** | **Zero Full-Buffer 零内存阻塞** | 流式分块有延迟 | 缓冲流式 | 简单透传 |
@@ -51,7 +51,7 @@
                                       ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                      Control Plane 控制面 (:8081)                                      │
-│  SSO / BG_ADMIN_TOKEN JWT ─► 4角色与项目级 RBAC ─► 四级归因 ─► 审计自证导出             │
+│  SSO / COBWEB_ADMIN_TOKEN JWT ─► 4角色与项目级 RBAC ─► 四级归因 ─► 审计自证导出             │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -62,28 +62,28 @@
 ### 方式一：生产级 Docker Compose 一键启动
 
 ```bash
-git clone https://github.com/betta-labs/bettagate.git
-cd bettagate
+git clone https://github.com/betta-labs/cobweb.git
+cd cobweb
 
-# 启动生产套件（PostgreSQL 16, Redis 7, BettaGate 核心, Web 控制台, Prometheus）
-export BG_SECURITY_MASTER_SECRET="your-secure-32b-master-secret!"
-export BG_ADMIN_TOKEN="your-bootstrap-admin-token"
+# 启动生产套件（PostgreSQL 16, Redis 7, Cobweb 核心, Web 控制台, Prometheus）
+export COBWEB_SECURITY_MASTER_SECRET="your-secure-32b-master-secret!"
+export COBWEB_ADMIN_TOKEN="your-bootstrap-admin-token"
 docker compose -f docker-compose.prod.yml up -d
 
 # 一键运行部署与配置自检
-bettagate doctor
+cobweb doctor
 ```
 
-打开浏览器访问 `http://localhost:3000` 使用 `BG_ADMIN_TOKEN` 或已配置的 OAuth/OIDC SSO 登录控制台（非开发环境默认禁止 Mock SSO 登录）。
+打开浏览器访问 `http://localhost:3000` 使用 `COBWEB_ADMIN_TOKEN` 或已配置的 OAuth/OIDC SSO 登录控制台（非开发环境默认禁止 Mock SSO 登录）。
 
 ### 方式二：Kubernetes Helm Chart 部署
 
 ```bash
 # 进入 Helm Chart 目录
-cd deploy/helm/bettagate
+cd deploy/helm/cobweb
 
 # 安装到 Kubernetes 集群
-helm install bettagate . -n ai-gateway --create-namespace \
+helm install cobweb . -n ai-gateway --create-namespace \
   --set ingress.hosts[0].host=gateway.ai.yourcompany.com \
   --set secrets.masterSecret="your-secure-32b-master-secret!"
 ```
@@ -92,15 +92,15 @@ helm install bettagate . -n ai-gateway --create-namespace \
 
 ## 开发者快速接入示例
 
-BettaGate 完全兼容 OpenAI SDK，只需修改 `base_url` 与 `api_key`：
+Cobweb 完全兼容 OpenAI SDK，只需修改 `base_url` 与 `api_key`：
 
 ```python
 from openai import OpenAI
 
 client = OpenAI(
     base_url="http://localhost:8080/v1",
-    api_key="sk-betta-live-your-project-key",
-    default_headers={"X-Betta-PII-Action": "anonymize"}  # 动态指定脱敏策略
+    api_key="sk-cobweb-live-your-project-key",
+    default_headers={"X-Cobweb-PII-Action": "anonymize"}  # 动态指定脱敏策略
 )
 
 response = client.chat.completions.create(

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# BettaGate Enterprise AI Gateway Performance Benchmark Script
+# Cobweb Enterprise AI Gateway Performance Benchmark Script
 # Uses autocannon or wrk to measure QPS / throughput and P50/P90/P99 latency overhead.
 
 set -e
 
-TARGET_URL="${BG_GATEWAY_URL:-http://localhost:8080/v1/chat/completions}"
-API_KEY="${BG_API_KEY:-bg-sk-your-app-api-key}"
+TARGET_URL="${COBWEB_GATEWAY_URL:-http://localhost:8080/v1/chat/completions}"
+API_KEY="${COBWEB_API_KEY:-bg-sk-your-app-api-key}"
 CONCURRENCY="${CONCURRENCY:-100}"
 DURATION="${DURATION:-30s}"
 
 echo "==============================================================="
-echo "BettaGate Enterprise AI Gateway Load Benchmark"
+echo "Cobweb Enterprise AI Gateway Load Benchmark"
 echo "Target URL  : ${TARGET_URL}"
 echo "Concurrency : ${CONCURRENCY} connections"
 echo "Duration    : ${DURATION}"

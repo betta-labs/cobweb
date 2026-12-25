@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestOpenAIChatSuccess(t *testing.T) {

@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strconv"
 
-	domainModelPrice "github.com/betta-labs/bettagate/internal/domain/modelprice"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	gatewayProvider "github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainModelPrice "github.com/betta-labs/cobweb/internal/domain/modelprice"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	gatewayProvider "github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -24,11 +24,13 @@ func NewModelPriceHandler(repo *postgres.ModelPriceRepository) *ModelPriceHandle
 }
 
 type upsertModelPriceRequest struct {
-	OrgID        string  `json:"organization_id"`
-	ModelID      string  `json:"model_id"`
-	ProviderType string  `json:"provider_type,omitempty"`
-	InputPrice   float64 `json:"input_price"`
-	OutputPrice  float64 `json:"output_price"`
+	OrgID                   string   `json:"organization_id"`
+	ModelID                 string   `json:"model_id"`
+	ProviderType            string   `json:"provider_type,omitempty"`
+	InputPrice              float64  `json:"input_price"`
+	OutputPrice             float64  `json:"output_price"`
+	CacheReadInputPrice     *float64 `json:"cache_read_input_price,omitempty"`
+	CacheCreationInputPrice *float64 `json:"cache_creation_input_price,omitempty"`
 }
 
 // List returns custom model price overrides joined with shipped catalog default templates.
@@ -159,12 +161,14 @@ func (h *ModelPriceHandler) Upsert(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mp := &domainModelPrice.ModelPrice{
-		OrgID:        req.OrgID,
-		ModelID:      req.ModelID,
-		ProviderType: req.ProviderType,
-		InputPrice:   req.InputPrice,
-		OutputPrice:  req.OutputPrice,
-		UpdatedBy:    updatedBy,
+		OrgID:                   req.OrgID,
+		ModelID:                 req.ModelID,
+		ProviderType:            req.ProviderType,
+		InputPrice:              req.InputPrice,
+		OutputPrice:             req.OutputPrice,
+		CacheReadInputPrice:     req.CacheReadInputPrice,
+		CacheCreationInputPrice: req.CacheCreationInputPrice,
+		UpdatedBy:               updatedBy,
 	}
 
 	out, err := h.repo.Upsert(r.Context(), mp)

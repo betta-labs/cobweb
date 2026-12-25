@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"time"
 
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 type UsageHandler struct {

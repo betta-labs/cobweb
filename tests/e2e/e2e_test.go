@@ -12,23 +12,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/auth"
-	domainAPIKey "github.com/betta-labs/bettagate/internal/domain/apikey"
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	gwHandler "github.com/betta-labs/bettagate/internal/gateway/handler"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
-	"github.com/betta-labs/bettagate/internal/routing"
+	"github.com/betta-labs/cobweb/internal/auth"
+	domainAPIKey "github.com/betta-labs/cobweb/internal/domain/apikey"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	gwHandler "github.com/betta-labs/cobweb/internal/gateway/handler"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
-const testRawKey = "sk-betta-e2e-test-key-123"
+const testRawKey = "sk-cobweb-e2e-test-key-123"
 
 // buildGateway mirrors the data-plane wiring in internal/app/app.go: real
 // auth (SHA-256 hash lookup), rate limit, quota, and the full 7-step pipeline
 // in front of a mock upstream. Requests must pass the same checks a production
-// BettaGate request would.
+// Cobweb request would.
 func buildGateway(t *testing.T, upstream *httptest.Server, priceLookup pipeline.PriceLookupFunc) (*httptest.Server, chan *domainUsage.UsageEvent) {
 	t.Helper()
 
@@ -284,7 +284,7 @@ func TestE2E_UnknownKey_Rejected(t *testing.T) {
 	defer upstream.Close()
 
 	gateway, _ := buildGateway(t, upstream, nil)
-	resp := doChat(t, gateway.URL, "sk-betta-wrong-key-999999", `{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
+	resp := doChat(t, gateway.URL, "sk-cobweb-wrong-key-999999", `{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for unknown API key, got %d", resp.StatusCode)

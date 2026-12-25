@@ -12,11 +12,11 @@ import (
 )
 
 func main() {
-	baseURL := os.Getenv("BG_GATEWAY_URL")
+	baseURL := os.Getenv("COBWEB_GATEWAY_URL")
 	if baseURL == "" {
 		baseURL = "http://localhost:8080/v1"
 	}
-	apiKey := os.Getenv("BG_API_KEY")
+	apiKey := os.Getenv("COBWEB_API_KEY")
 	if apiKey == "" {
 		apiKey = "bg-sk-your-app-api-key"
 	}
@@ -27,7 +27,7 @@ func main() {
 
 	ctx := context.Background()
 
-	fmt.Println("=== BettaGate Go SDK Non-Streaming Chat ===")
+	fmt.Println("=== Cobweb Go SDK Non-Streaming Chat ===")
 	resp, err := client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
 		Model: "gpt-4o",
 		Messages: []openai.ChatCompletionMessage{
@@ -40,7 +40,7 @@ func main() {
 	}
 	fmt.Printf("Response: %s\n", resp.Choices[0].Message.Content)
 
-	fmt.Println("\n=== BettaGate Go SDK SSE Streaming Chat ===")
+	fmt.Println("\n=== Cobweb Go SDK SSE Streaming Chat ===")
 	stream, err := client.CreateChatCompletionStream(ctx, openai.ChatCompletionRequest{
 		Model: "deepseek-chat",
 		Messages: []openai.ChatCompletionMessage{

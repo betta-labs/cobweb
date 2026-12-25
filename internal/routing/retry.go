@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/auth/sso"
+	"github.com/betta-labs/cobweb/internal/auth/sso"
 )
 
 func okHandler() http.Handler {
@@ -73,18 +73,42 @@ func TestAdminAuth_SessionCookieAccepted(t *testing.T) {
 	mw := AdminAuthMiddleware(AdminAuthConfig{MasterSecret: secret})(okHandler())
 
 	// Generate a real SSO session JWT
-	token, err := sso.GenerateJWT("user-123", "dev@bettagate.io", "Dev", "admin", secret, time.Hour)
+	token, err := sso.GenerateJWT("user-123", "dev@cobweb.io", "Dev", "admin", secret, time.Hour)
 	if err != nil {
 		t.Fatalf("generate jwt: %v", err)
 	}
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/providers", nil)
-	req.AddCookie(&http.Cookie{Name: "bg_session", Value: token})
+	req.AddCookie(&http.Cookie{Name: sso.SessionCookieName, Value: token})
 	mw.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid cookie: expected 200, got %d", rec.Code)
+	}
+	if body := rec.Body.String(); body != "user-123:admin" {
+		t.Errorf("expected identity user-123:admin, got %q", body)
+	}
+}
+
+func TestAdminAuth_LegacySessionCookieAccepted(t *testing.T) {
+	secret := "master-secret-32bytes!"
+	mw := AdminAuthMiddleware(AdminAuthConfig{MasterSecret: secret})(okHandler())
+
+	token, err := sso.GenerateJWT("user-123", "dev@cobweb.io", "Dev", "admin", secret, time.Hour)
+	if err != nil {
+		t.Fatalf("generate jwt: %v", err)
+	}
+
+	// Admin sessions created before the BettaGate -> Cobweb rename carry the
+	// legacy bg_session cookie and must keep working.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/providers", nil)
+	req.AddCookie(&http.Cookie{Name: sso.LegacySessionCookieName, Value: token})
+	mw.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy cookie: expected 200, got %d", rec.Code)
 	}
 	if body := rec.Body.String(); body != "user-123:admin" {
 		t.Errorf("expected identity user-123:admin, got %q", body)
@@ -96,11 +120,11 @@ func TestAdminAuth_ExpiredCookieRejected(t *testing.T) {
 	mw := AdminAuthMiddleware(AdminAuthConfig{MasterSecret: secret})(okHandler())
 
 	// Expired JWT (TTL in the past)
-	token, _ := sso.GenerateJWT("user-123", "dev@bettagate.io", "Dev", "admin", secret, -1*time.Hour)
+	token, _ := sso.GenerateJWT("user-123", "dev@cobweb.io", "Dev", "admin", secret, -1*time.Hour)
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/providers", nil)
-	req.AddCookie(&http.Cookie{Name: "bg_session", Value: token})
+	req.AddCookie(&http.Cookie{Name: sso.SessionCookieName, Value: token})
 	mw.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
@@ -206,20 +230,20 @@ func TestAdminAuth_OrgMembershipScoping(t *testing.T) {
 	}))
 
 	// Org-scoped user (role "user") sees only its member organizations.
-	token, err := sso.GenerateJWT("org-user", "user@bettagate.io", "Org User", "user", secret, time.Hour)
+	token, err := sso.GenerateJWT("org-user", "user@cobweb.io", "Org User", "user", secret, time.Hour)
 	if err != nil {
 		t.Fatalf("generate jwt: %v", err)
 	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/providers", nil)
-	req.AddCookie(&http.Cookie{Name: "bg_session", Value: token})
+	req.AddCookie(&http.Cookie{Name: sso.SessionCookieName, Value: token})
 	mw.ServeHTTP(rec, req)
 	if body := rec.Body.String(); body != "org-a:true:false:true:false" {
 		t.Errorf("org-scoped access mismatch, got %q", body)
 	}
 
 	// Platform admin sees all organizations.
-	adminToken, err := sso.GenerateJWT("admin-user", "admin@bettagate.io", "Admin", "admin", secret, time.Hour)
+	adminToken, err := sso.GenerateJWT("admin-user", "admin@cobweb.io", "Admin", "admin", secret, time.Hour)
 	if err != nil {
 		t.Fatalf("generate jwt: %v", err)
 	}

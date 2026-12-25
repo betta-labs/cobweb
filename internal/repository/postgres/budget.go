@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainBudget "github.com/betta-labs/bettagate/internal/domain/budget"
+	domainBudget "github.com/betta-labs/cobweb/internal/domain/budget"
 )
 
 type BudgetRepository struct {

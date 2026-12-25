@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

@@ -1,4 +1,4 @@
-# BettaGate
+# Cobweb
 
 **Enterprise-grade AI Gateway and Control Plane** — High-performance, unified, OpenAI-compatible infrastructure for connecting, routing, securing, governing, and observing multi-provider AI workloads.
 
@@ -8,9 +8,9 @@
 
 ---
 
-## Why Enterprises Choose BettaGate (Differentiation Matrix)
+## Why Enterprises Choose Cobweb (Differentiation Matrix)
 
-| Dimension | BettaGate (Go 1.26+) | LiteLLM (Python) | Portkey (Node.js) | One-API / new-api |
+| Dimension | Cobweb (Go 1.26+) | LiteLLM (Python) | Portkey (Node.js) | One-API / new-api |
 |---|:---:|:---:|:---:|:---:|
 | **Architecture & Performance** | **Pure Go Native Concurrent, P50 < 0.03ms** | Python/FastAPI Overhead | Node.js Single Thread | Basic Go/Gin Proxy |
 | **Streaming Guarantee** | **Zero Full-Buffer Streaming** | Chunk Latency | Buffered Streaming | Simple Passthrough |
@@ -44,26 +44,26 @@
 ### 1. Docker Compose (Production Suite)
 
 ```bash
-git clone https://github.com/betta-labs/bettagate.git
-cd bettagate
+git clone https://github.com/betta-labs/cobweb.git
+cd cobweb
 
 # Launch production stack (Postgres 16, Redis 7, Gateway, Web Console, Prometheus)
-export BG_SECURITY_MASTER_SECRET="your-secure-32b-master-secret!"
-export BG_ADMIN_TOKEN="your-bootstrap-admin-token"
+export COBWEB_SECURITY_MASTER_SECRET="your-secure-32b-master-secret!"
+export COBWEB_ADMIN_TOKEN="your-bootstrap-admin-token"
 docker compose -f docker-compose.prod.yml up -d
 
 # Run built-in operational diagnostics
-bettagate doctor
+cobweb doctor
 ```
 
-Open `http://localhost:3000` in your browser and sign in with `BG_ADMIN_TOKEN` (or configured OAuth/OIDC SSO). Mock SSO login is strictly disabled outside `development`.
+Open `http://localhost:3000` in your browser and sign in with `COBWEB_ADMIN_TOKEN` (or configured OAuth/OIDC SSO). Mock SSO login is strictly disabled outside `development`.
 
 ### 2. Kubernetes Helm Chart Deployment
 
 ```bash
-cd deploy/helm/bettagate
+cd deploy/helm/cobweb
 
-helm install bettagate . -n ai-gateway --create-namespace \
+helm install cobweb . -n ai-gateway --create-namespace \
   --set ingress.hosts[0].host=gateway.ai.yourcompany.com \
   --set secrets.masterSecret="your-secure-32b-master-secret!"
 ```
@@ -77,8 +77,8 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="http://localhost:8080/v1",
-    api_key="sk-betta-live-your-project-key",
-    default_headers={"X-Betta-PII-Action": "anonymize"}  # Dynamic PII Strategy
+    api_key="sk-cobweb-live-your-project-key",
+    default_headers={"X-Cobweb-PII-Action": "anonymize"}  # Dynamic PII Strategy
 )
 
 response = client.chat.completions.create(

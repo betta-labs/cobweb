@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 )
 
 // Standard OpenAI API Error Structure

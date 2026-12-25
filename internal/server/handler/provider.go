@@ -7,25 +7,27 @@ import (
 	"net/http"
 	"strings"
 
-	domainModel "github.com/betta-labs/bettagate/internal/domain/model"
-	domainProvider "github.com/betta-labs/bettagate/internal/domain/provider"
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	gatewayProvider "github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
-	"github.com/betta-labs/bettagate/internal/routing"
+	domainModel "github.com/betta-labs/cobweb/internal/domain/model"
+	domainProvider "github.com/betta-labs/cobweb/internal/domain/provider"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	gatewayProvider "github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/routing"
 	"github.com/go-chi/chi/v5"
 )
 
 type ProviderHandler struct {
-	repo        *postgres.ProviderRepository
-	routingRepo *postgres.RoutingRepository
-	modelRepo   *postgres.ModelRepository
-	resolver    routing.Resolver
-	invalidate  func(providerID string) // drops the cached Provider instance, if wired
-	validate    func(pType gatewayProvider.ProviderType, cfg gatewayProvider.Config) error
-	lookup      func(providerID string) (gatewayProvider.Provider, error)
+	repo             *postgres.ProviderRepository
+	routingRepo      *postgres.RoutingRepository
+	modelRepo        *postgres.ModelRepository
+	resolver         routing.Resolver
+	invalidate       func(providerID string) // drops the cached Provider instance, if wired
+	validate         func(pType gatewayProvider.ProviderType, cfg gatewayProvider.Config) error
+	lookup           func(providerID string) (gatewayProvider.Provider, error)
+	healthRegister   func(providerID, baseURL string)
+	healthUnregister func(providerID string)
 }
 
 func NewProviderHandler(repo *postgres.ProviderRepository, invalidators ...func(providerID string)) *ProviderHandler {
@@ -51,6 +53,13 @@ func (h *ProviderHandler) SetValidator(fn func(pType gatewayProvider.ProviderTyp
 // SetProviderLookup wires a live provider lookup function for upstream model discovery.
 func (h *ProviderHandler) SetProviderLookup(fn func(providerID string) (gatewayProvider.Provider, error)) {
 	h.lookup = fn
+}
+
+// SetHealthSync registers callbacks to keep the active HealthProber synchronized
+// when providers are created, updated, or deleted via the control plane.
+func (h *ProviderHandler) SetHealthSync(register func(providerID, baseURL string), unregister func(providerID string)) {
+	h.healthRegister = register
+	h.healthUnregister = unregister
 }
 
 type createProviderRequest struct {
@@ -155,6 +164,10 @@ func (h *ProviderHandler) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if h.healthRegister != nil && p.Status == "active" {
+		h.healthRegister(p.ID, p.BaseURL)
+	}
+
 	normalize.WriteJSON(w, http.StatusCreated, sanitizeProviderForResponse(p))
 }
 
@@ -224,7 +237,7 @@ func (h *ProviderHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // ListTemplates returns the active provider catalog (shipped baseline merged
-// with any external BG_MODEL_CATALOG_PATH overrides).
+// with any external COBWEB_MODEL_CATALOG_PATH overrides).
 func (h *ProviderHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 	normalize.WriteJSON(w, http.StatusOK, map[string]any{"data": gatewayProvider.GetCatalogTemplates()})
 }
@@ -257,6 +270,9 @@ func (h *ProviderHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	if h.invalidate != nil {
 		h.invalidate(id)
+	}
+	if h.healthUnregister != nil {
+		h.healthUnregister(id)
 	}
 
 	normalize.WriteJSON(w, http.StatusOK, map[string]any{"status": "deleted", "id": id})
@@ -348,6 +364,13 @@ func (h *ProviderHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	if h.invalidate != nil {
 		h.invalidate(id)
+	}
+	if existing.Status == "active" {
+		if h.healthRegister != nil {
+			h.healthRegister(existing.ID, existing.BaseURL)
+		}
+	} else if h.healthUnregister != nil {
+		h.healthUnregister(existing.ID)
 	}
 
 	normalize.WriteJSON(w, http.StatusOK, sanitizeProviderForResponse(existing))

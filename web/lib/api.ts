@@ -1,3 +1,4 @@
+import { readPreference, writePreference, STORAGE_NAMES } from './storage';
 const API_BASE = process.env.NEXT_PUBLIC_ADMIN_API || '/api/v1';
 
 export interface User {
@@ -294,6 +295,7 @@ export interface Project {
   name: string;
   type?: string;
   description?: string;
+  monthly_budget_usd?: number;
   status: string;
   created_at: string;
 }
@@ -342,13 +344,11 @@ export interface RequestAuditLog {
 export const DEFAULT_ORG_ID = '00000000-0000-0000-0000-000000000001';
 
 export function getActiveOrgID(): string {
-  if (typeof window === 'undefined') return DEFAULT_ORG_ID;
-  return window.localStorage.getItem('bettagate_org_id') || DEFAULT_ORG_ID;
+  return readPreference('local', STORAGE_NAMES.orgId) || DEFAULT_ORG_ID;
 }
 
 export function setActiveOrgID(orgID: string): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem('bettagate_org_id', orgID || DEFAULT_ORG_ID);
+  writePreference('local', STORAGE_NAMES.orgId, orgID || DEFAULT_ORG_ID);
 }
 
 export function getErrorMessage(err: unknown, fallback = 'Request failed'): string {
@@ -484,9 +484,9 @@ export const api = {
 
   // Projects (team-level attribution)
   getProjects: () => request<{ data: Project[] }>('/projects').then(r => r.data || []),
-  createProject: (p: { organization_id?: string; name: string; type?: string; description?: string }) =>
+  createProject: (p: { organization_id?: string; name: string; type?: string; description?: string; monthly_budget_usd?: number }) =>
     request<Project>('/projects', { method: 'POST', body: JSON.stringify({ organization_id: getActiveOrgID(), ...p }) }),
-  updateProject: (id: string, p: { name: string; type?: string; description?: string; status?: string }) =>
+  updateProject: (id: string, p: { name: string; type?: string; description?: string; status?: string; monthly_budget_usd?: number }) =>
     request<Project>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(p) }),
   deleteProject: (id: string) => request<{ status: string }>(`/projects/${id}`, { method: 'DELETE' }),
   getProjectUsageBreakdown: () => request<{ data: AppUsageSummary[] }>('/usage/projects?organization_id=*').then(r => r.data || []),

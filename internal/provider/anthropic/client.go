@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 const defaultBaseURL = "https://api.anthropic.com"
@@ -96,8 +96,10 @@ type anthropicRequest struct {
 }
 
 type anthropicUsage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 }
 
 type anthropicResponse struct {
@@ -321,11 +323,16 @@ func (c *Client) Chat(ctx context.Context, req *provider.ChatRequest) (*provider
 				FinishReason: mapStopReason(anthResp.StopReason),
 			},
 		},
-		Usage: provider.Usage{
-			PromptTokens:     anthResp.Usage.InputTokens,
-			CompletionTokens: anthResp.Usage.OutputTokens,
-			TotalTokens:      anthResp.Usage.InputTokens + anthResp.Usage.OutputTokens,
-		},
+		Usage: func() provider.Usage {
+			totalIn := anthResp.Usage.InputTokens + anthResp.Usage.CacheReadInputTokens + anthResp.Usage.CacheCreationInputTokens
+			return provider.Usage{
+				PromptTokens:        totalIn,
+				CompletionTokens:    anthResp.Usage.OutputTokens,
+				TotalTokens:         totalIn + anthResp.Usage.OutputTokens,
+				CachedInputTokens:   anthResp.Usage.CacheReadInputTokens,
+				CacheCreationTokens: anthResp.Usage.CacheCreationInputTokens,
+			}
+		}(),
 	}, nil
 }
 
@@ -393,15 +400,17 @@ func (c *Client) ChatStream(ctx context.Context, req *provider.ChatRequest) (<-c
 				PartialJSON string `json:"partial_json,omitempty"`
 			} `json:"delta"`
 		}
+		type messageStart struct {
+			Message struct {
+				Usage *anthropicUsage `json:"usage,omitempty"`
+			} `json:"message"`
+		}
 		type messageDelta struct {
 			Type  string `json:"type"`
 			Delta struct {
 				StopReason string `json:"stop_reason,omitempty"`
 			} `json:"delta"`
-			Usage *struct {
-				InputTokens  int `json:"input_tokens"`
-				OutputTokens int `json:"output_tokens"`
-			} `json:"usage,omitempty"`
+			Usage *anthropicUsage `json:"usage,omitempty"`
 		}
 		type streamError struct {
 			Type  string `json:"type"`
@@ -415,6 +424,7 @@ func (c *Client) ChatStream(ctx context.Context, req *provider.ChatRequest) (<-c
 		var eventType string
 		var toolID, toolName string
 		var toolArgs strings.Builder
+		var startUsage anthropicUsage
 
 		emitToolCall := func() {
 			if toolID == "" {
@@ -455,6 +465,12 @@ func (c *Client) ChatStream(ctx context.Context, req *provider.ChatRequest) (<-c
 			}
 
 			switch eventType {
+			case "message_start":
+				var ev messageStart
+				if err := json.Unmarshal([]byte(data), &ev); err == nil && ev.Message.Usage != nil {
+					startUsage = *ev.Message.Usage
+				}
+
 			case "content_block_start":
 				var ev contentBlockStart
 				if err := json.Unmarshal([]byte(data), &ev); err != nil {
@@ -491,13 +507,28 @@ func (c *Client) ChatStream(ctx context.Context, req *provider.ChatRequest) (<-c
 					continue
 				}
 				if ev.Usage != nil {
-					total := ev.Usage.InputTokens + ev.Usage.OutputTokens
+					uncachedIn := ev.Usage.InputTokens
+					if uncachedIn == 0 {
+						uncachedIn = startUsage.InputTokens
+					}
+					cacheRead := ev.Usage.CacheReadInputTokens
+					if cacheRead == 0 {
+						cacheRead = startUsage.CacheReadInputTokens
+					}
+					cacheCreate := ev.Usage.CacheCreationInputTokens
+					if cacheCreate == 0 {
+						cacheCreate = startUsage.CacheCreationInputTokens
+					}
+					totalIn := uncachedIn + cacheRead + cacheCreate
+					total := totalIn + ev.Usage.OutputTokens
 					select {
 					case ch <- provider.StreamEvent{
 						Usage: &provider.Usage{
-							PromptTokens:     ev.Usage.InputTokens,
-							CompletionTokens: ev.Usage.OutputTokens,
-							TotalTokens:      total,
+							PromptTokens:        totalIn,
+							CompletionTokens:    ev.Usage.OutputTokens,
+							TotalTokens:         total,
+							CachedInputTokens:   cacheRead,
+							CacheCreationTokens: cacheCreate,
 						},
 					}:
 					case <-ctx.Done():

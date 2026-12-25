@@ -18,7 +18,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/config"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 )
 
 type traceContextKey string
@@ -151,7 +152,7 @@ func StartSpan(ctx context.Context, spanName string) (context.Context, *TraceSpa
 
 	if otelConfigured.Load() {
 		parentSC := trace.SpanContextFromContext(ctx)
-		tracer := otel.GetTracerProvider().Tracer("bettagate")
+		tracer := otel.GetTracerProvider().Tracer("cobweb")
 		ctx, otelSpan := tracer.Start(ctx, spanName)
 		sc := otelSpan.SpanContext()
 		traceID := sc.TraceID().String()
@@ -266,12 +267,12 @@ func AddSpanEvent(ctx context.Context, name string, attrs map[string]string) {
 }
 
 // InitTracer initializes the OpenTelemetry tracer provider with an OTLP HTTP
-// exporter. Configuration is read from BG_OTEL_EXPORTER_OTLP_ENDPOINT or the
+// exporter. Configuration is read from COBWEB_OTEL_EXPORTER_OTLP_ENDPOINT or the
 // standard OTEL_EXPORTER_OTLP_ENDPOINT. When no endpoint is configured the
 // returned shutdown func is a no-op and tracing falls back to log-only
 // propagation (safe for local development).
 func InitTracer(ctx context.Context) func() {
-	endpoint := strings.TrimSpace(os.Getenv("BG_OTEL_EXPORTER_OTLP_ENDPOINT"))
+	endpoint := strings.TrimSpace(config.GetEnv("COBWEB_OTEL_EXPORTER_OTLP_ENDPOINT", "BG_OTEL_EXPORTER_OTLP_ENDPOINT"))
 	if endpoint == "" {
 		endpoint = strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	}
@@ -301,7 +302,7 @@ func initTracerWithEndpoint(ctx context.Context, endpoint string) func() {
 
 func initTracerWithExporter(ctx context.Context, exporter sdktrace.SpanExporter) func() {
 	res := resource.NewSchemaless(
-		attribute.String("service.name", "bettagate"),
+		attribute.String("service.name", "cobweb"),
 		attribute.String("service.version", "0.1.0"),
 	)
 	tp := sdktrace.NewTracerProvider(

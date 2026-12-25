@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	domainProvider "github.com/betta-labs/bettagate/internal/domain/provider"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	gatewayProvider "github.com/betta-labs/bettagate/internal/provider"
+	domainProvider "github.com/betta-labs/cobweb/internal/domain/provider"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	gatewayProvider "github.com/betta-labs/cobweb/internal/provider"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -119,7 +119,7 @@ func TestSSOHandler_TokenLoginAndMockGate(t *testing.T) {
 		t.Errorf("expected 401 for invalid token, got %d", badRec.Code)
 	}
 
-	// Valid token returns 200 and sets bg_session cookie.
+	// Valid token returns 200 and sets cobweb_session cookie.
 	okReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/token-login", strings.NewReader(`{"token":"bootstrap-secret-token"}`))
 	okRec := httptest.NewRecorder()
 	r.ServeHTTP(okRec, okReq)
@@ -128,12 +128,12 @@ func TestSSOHandler_TokenLoginAndMockGate(t *testing.T) {
 	}
 	var hasSessionCookie bool
 	for _, c := range okRec.Result().Cookies() {
-		if c.Name == "bg_session" && c.Value != "" {
+		if c.Name == "cobweb_session" && c.Value != "" {
 			hasSessionCookie = true
 		}
 	}
 	if !hasSessionCookie {
-		t.Error("expected bg_session cookie to be set after TokenLogin")
+		t.Error("expected cobweb_session cookie to be set after TokenLogin")
 	}
 }
 
@@ -281,7 +281,7 @@ func TestMemberAdd_Validation(t *testing.T) {
 	}
 
 	// Valid body without authorization -> 403.
-	req2 := httptest.NewRequest("POST", "/api/v1/organizations/org-a/members?organization_id=org-a", bytes.NewReader([]byte(`{"email":"dev@bettagate.io"}`)))
+	req2 := httptest.NewRequest("POST", "/api/v1/organizations/org-a/members?organization_id=org-a", bytes.NewReader([]byte(`{"email":"dev@cobweb.io"}`)))
 	rec2 := httptest.NewRecorder()
 	h.Add(rec2, req2)
 	if res := rec2.Result(); res.StatusCode != http.StatusForbidden {

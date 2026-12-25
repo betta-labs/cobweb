@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
-	"github.com/betta-labs/bettagate/internal/gateway/guardrail"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
+	"github.com/betta-labs/cobweb/internal/gateway/guardrail"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 

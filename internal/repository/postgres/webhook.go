@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	domainWebhook "github.com/betta-labs/bettagate/internal/domain/webhook"
+	domainWebhook "github.com/betta-labs/cobweb/internal/domain/webhook"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

@@ -3,8 +3,8 @@ package provider_test
 import (
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
-	_ "github.com/betta-labs/bettagate/internal/provider/register"
+	"github.com/betta-labs/cobweb/internal/provider"
+	_ "github.com/betta-labs/cobweb/internal/provider/register"
 )
 
 func TestFactory_UnregisteredCustomProviderTypeFallback(t *testing.T) {

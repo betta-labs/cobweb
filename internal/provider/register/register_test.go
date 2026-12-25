@@ -8,7 +8,7 @@ import (
 	"encoding/pem"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func testServiceAccountJSON(t *testing.T) string {

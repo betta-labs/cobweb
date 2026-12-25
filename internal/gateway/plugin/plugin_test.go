@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
 func TestPluginLifecycle(t *testing.T) {

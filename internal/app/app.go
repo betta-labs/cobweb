@@ -16,26 +16,27 @@ import (
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/betta-labs/bettagate/internal/cache"
-	"github.com/betta-labs/bettagate/internal/config"
-	domainApp "github.com/betta-labs/bettagate/internal/domain/application"
-	domainAudit "github.com/betta-labs/bettagate/internal/domain/audit"
-	domainPrompt "github.com/betta-labs/bettagate/internal/domain/prompt"
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	gwGuardrail "github.com/betta-labs/bettagate/internal/gateway/guardrail"
-	gwHandler "github.com/betta-labs/bettagate/internal/gateway/handler"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/observability"
-	"github.com/betta-labs/bettagate/internal/observability/logger"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
-	_ "github.com/betta-labs/bettagate/internal/provider/register" // wire all provider constructors
-	"github.com/betta-labs/bettagate/internal/redisclient"
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
-	"github.com/betta-labs/bettagate/internal/routing"
-	serverHandler "github.com/betta-labs/bettagate/internal/server/handler"
-	"github.com/betta-labs/bettagate/internal/webhook"
+	"github.com/betta-labs/cobweb/internal/cache"
+	"github.com/betta-labs/cobweb/internal/config"
+	domainApp "github.com/betta-labs/cobweb/internal/domain/application"
+	domainAudit "github.com/betta-labs/cobweb/internal/domain/audit"
+	domainPrompt "github.com/betta-labs/cobweb/internal/domain/prompt"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	domainWebhook "github.com/betta-labs/cobweb/internal/domain/webhook"
+	gwGuardrail "github.com/betta-labs/cobweb/internal/gateway/guardrail"
+	gwHandler "github.com/betta-labs/cobweb/internal/gateway/handler"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/observability"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
+	_ "github.com/betta-labs/cobweb/internal/provider/register" // wire all provider constructors
+	"github.com/betta-labs/cobweb/internal/redisclient"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/routing"
+	serverHandler "github.com/betta-labs/cobweb/internal/server/handler"
+	"github.com/betta-labs/cobweb/internal/webhook"
 )
 
 // App is the top-level application composition root. It owns all long-lived
@@ -70,7 +71,7 @@ func New(cfg *config.Config) (*App, error) {
 	logger.SetGlobal(log)
 
 	metrics := observability.DefaultMetrics()
-	usageChan := make(chan *domainUsage.UsageEvent, 2048)
+	usageChan := make(chan *domainUsage.UsageEvent, 8192)
 
 	// --- Database (fail-fast in production/staging) ---
 	dbPool, err := openDatabase(context.Background(), cfg, log)
@@ -107,19 +108,44 @@ func New(cfg *config.Config) (*App, error) {
 
 	// --- Circuit Breakers & Health Prober ---
 	circuitBreakers := routing.NewCircuitBreakerRegistry(routing.DefaultFailureThreshold, routing.DefaultCooldownDuration)
+	circuitBreakers.SetOnStateChange(func(providerID string, from, to routing.CircuitState) {
+		if to == routing.CircuitOpen {
+			metrics.RecordCircuitState(providerID, 1)
+			webhookDispatcher.DispatchDebounced("cb:open:"+providerID, 2*time.Minute, &domainWebhook.WebhookEvent{
+				EventType: "circuit_breaker.tripped",
+				Data: map[string]any{
+					"provider_id": providerID,
+					"from_state":  from.String(),
+					"to_state":    to.String(),
+				},
+			})
+		} else if from != routing.CircuitClosed && to == routing.CircuitClosed {
+			metrics.RecordCircuitState(providerID, 0)
+			webhookDispatcher.DispatchDebounced("cb:recover:"+providerID, 30*time.Second, &domainWebhook.WebhookEvent{
+				EventType: "circuit_breaker.recovered",
+				Data: map[string]any{
+					"provider_id": providerID,
+					"from_state":  from.String(),
+					"to_state":    to.String(),
+				},
+			})
+		}
+	})
 	healthProber := routing.NewHealthProber(routing.DefaultProbeInterval, routing.DefaultProbeTimeout, circuitBreakers, nil)
 
 	if providerRepo != nil {
 		providers, pErr := providerRepo.ListAll(context.Background())
 		if pErr == nil {
 			for _, p := range providers {
-				healthProber.RegisterProvider(p.ID, p.BaseURL)
+				if p.Status == "active" {
+					healthProber.RegisterProvider(p.ID, p.BaseURL)
+				}
 			}
 		}
 	}
 
 	// --- Dynamic Model Catalog Override (optional external JSON file) ---
-	if catalogPath := os.Getenv("BG_MODEL_CATALOG_PATH"); catalogPath != "" {
+	if catalogPath := config.GetEnv("COBWEB_MODEL_CATALOG_PATH", "BG_MODEL_CATALOG_PATH"); catalogPath != "" {
 		if err := provider.LoadCatalogFromFile(catalogPath); err != nil {
 			log.Warn("could not load external model catalog; using shipped defaults", logger.String("path", catalogPath), logger.Err(err))
 		} else {
@@ -140,11 +166,21 @@ func New(cfg *config.Config) (*App, error) {
 	}
 
 	// invalidateProviderCache drops a cached Provider instance so the next
-	// lookup rebuilds it from DB (picks up base_url / api_key / metadata edits).
+	// lookup rebuilds it from DB (picks up base_url / api_key / metadata edits)
+	// and keeps active health probing synchronized across replicas.
 	invalidateProviderCache := func(providerID string) {
 		providerMu.Lock()
 		delete(providerRegistry, providerID)
 		providerMu.Unlock()
+
+		if providerRepo != nil && healthProber != nil {
+			pDomain, dbErr := providerRepo.GetByID(context.Background(), providerID)
+			if dbErr != nil || pDomain == nil || pDomain.Status != "active" {
+				healthProber.UnregisterProvider(providerID)
+			} else {
+				healthProber.RegisterProvider(pDomain.ID, pDomain.BaseURL)
+			}
+		}
 	}
 	if dbPool != nil {
 		if err := provider.StartProviderWatcher(context.Background(), dbPool, invalidateProviderCache); err != nil {
@@ -210,35 +246,37 @@ func New(cfg *config.Config) (*App, error) {
 
 	// --- Model price cache (per-1M-token) for usage cost estimation ---
 	type modelPriceEntry struct {
-		inputPrice  float64
-		outputPrice float64
-		cachedAt    time.Time
+		inputPrice       float64
+		outputPrice      float64
+		cacheReadPrice   *float64
+		cacheCreatePrice *float64
+		cachedAt         time.Time
 	}
 	const priceCacheTTL = 5 * time.Minute
 	modelPrices := make(map[string]modelPriceEntry)
 	var modelPricesMu sync.RWMutex
 
-	priceLookup := func(ctx context.Context, orgID, modelID string) (float64, float64, bool) {
+	fullPriceLookup := func(ctx context.Context, orgID, modelID string) (float64, float64, *float64, *float64, bool) {
 		if modelID == "" {
-			return 0, 0, false
+			return 0, 0, nil, nil, false
 		}
 		cacheKey := orgID + "|" + modelID
 		modelPricesMu.RLock()
 		e, ok := modelPrices[cacheKey]
 		modelPricesMu.RUnlock()
 		if ok && time.Since(e.cachedAt) < priceCacheTTL {
-			return e.inputPrice, e.outputPrice, true
+			return e.inputPrice, e.outputPrice, e.cacheReadPrice, e.cacheCreatePrice, true
 		}
 
 		// 1. Check custom DB overrides in model_prices table
 		if modelpriceRepo != nil {
-			inp, out, found, err := modelpriceRepo.GetPriceResolvingOrg(ctx, orgID, modelID)
+			inp, out, cr, cc, found, err := modelpriceRepo.GetFullPriceResolvingOrg(ctx, orgID, modelID)
 			if err == nil && found {
-				e = modelPriceEntry{inputPrice: inp, outputPrice: out, cachedAt: time.Now()}
+				e = modelPriceEntry{inputPrice: inp, outputPrice: out, cacheReadPrice: cr, cacheCreatePrice: cc, cachedAt: time.Now()}
 				modelPricesMu.Lock()
 				modelPrices[cacheKey] = e
 				modelPricesMu.Unlock()
-				return inp, out, true
+				return inp, out, cr, cc, true
 			}
 		}
 
@@ -250,7 +288,7 @@ func New(cfg *config.Config) (*App, error) {
 				modelPricesMu.Lock()
 				modelPrices[cacheKey] = e
 				modelPricesMu.Unlock()
-				return e.inputPrice, e.outputPrice, true
+				return e.inputPrice, e.outputPrice, nil, nil, true
 			}
 		}
 
@@ -260,10 +298,15 @@ func New(cfg *config.Config) (*App, error) {
 			modelPricesMu.Lock()
 			modelPrices[cacheKey] = e
 			modelPricesMu.Unlock()
-			return inp, out, true
+			return inp, out, nil, nil, true
 		}
 
-		return 0, 0, false
+		return 0, 0, nil, nil, false
+	}
+
+	priceLookup := func(ctx context.Context, orgID, modelID string) (float64, float64, bool) {
+		inp, out, _, _, ok := fullPriceLookup(ctx, orgID, modelID)
+		return inp, out, ok
 	}
 
 	// --- Org budget cache (data-plane hot path) ---
@@ -340,8 +383,52 @@ func New(cfg *config.Config) (*App, error) {
 		return e.budget, true
 	}
 
+	projectBudgetCache := make(map[string]budgetCacheEntry)
+	var projectBudgetCacheMu sync.Mutex
+	loadProjectBudget := func(projectID string) (float64, bool) {
+		if projectRepo == nil || projectID == "" {
+			return 0, false
+		}
+		projectBudgetCacheMu.Lock()
+		defer projectBudgetCacheMu.Unlock()
+		if e, ok := projectBudgetCache[projectID]; ok && time.Since(e.cachedAt) < budgetCacheTTL {
+			return e.budget, true
+		}
+		p, err := projectRepo.GetByID(context.Background(), projectID)
+		if err != nil || p == nil || p.Status != "active" || p.MonthlyBudgetUSD == nil {
+			return 0, false
+		}
+		e := budgetCacheEntry{budget: *p.MonthlyBudgetUSD, cachedAt: time.Now()}
+		projectBudgetCache[projectID] = e
+		return e.budget, true
+	}
+	invalidateProjectBudgetCache := func(projectID string) {
+		projectBudgetCacheMu.Lock()
+		delete(projectBudgetCache, projectID)
+		projectBudgetCacheMu.Unlock()
+	}
+
 	// --- Data Pipeline ---
 	dataPipeline := pipeline.NewDataPipeline(nil, resolver, providerLookup, metrics, usageChan, circuitBreakers, priceLookup)
+	dataPipeline.SetFullPriceLookup(fullPriceLookup)
+	dataPipeline.SetPolicyBlockHook(func(pCtx *pipeline.PipelineContext, model, code, detail string) {
+		orgID := ""
+		reqID := ""
+		if pCtx != nil {
+			orgID = pCtx.OrgID
+			reqID = pCtx.RequestID
+		}
+		webhookDispatcher.DispatchDebounced("policy:"+orgID+":"+model+":"+code, 10*time.Second, &domainWebhook.WebhookEvent{
+			EventType: "guardrail.blocked",
+			Data: map[string]any{
+				"organization_id": orgID,
+				"request_id":      reqID,
+				"model":           model,
+				"code":            code,
+				"detail":          detail,
+			},
+		})
+	})
 
 	// Load persisted guardrail rules into the in-memory engine so custom rules
 	// survive restarts (previously they only lived until the process exited).
@@ -363,12 +450,12 @@ func New(cfg *config.Config) (*App, error) {
 		}
 	}
 
-	// Data retention / GDPR cleanup (BG_RETENTION_DAYS, 0 = disabled).
-	if days, err := strconv.Atoi(os.Getenv("BG_RETENTION_DAYS")); err == nil && days > 0 {
+	// Data retention / GDPR cleanup (COBWEB_RETENTION_DAYS, 0 = disabled).
+	if days, err := strconv.Atoi(config.GetEnv("COBWEB_RETENTION_DAYS", "BG_RETENTION_DAYS")); err == nil && days > 0 {
 		startRetentionJob(context.Background(), usageRepo, auditRepo, days, log)
 	}
 
-	// Prompt template injection (X-BettaGate-Prompt-ID header).
+	// Prompt template injection (X-Cobweb-Prompt-ID header).
 	if promptRepo != nil {
 		dataPipeline.SetPromptResolver(func(ctx context.Context, promptID string) (*domainPrompt.Prompt, error) {
 			return promptRepo.GetByID(ctx, promptID)
@@ -385,11 +472,17 @@ func New(cfg *config.Config) (*App, error) {
 	}
 
 	// --- Rate Limit, Distributed KeyLimits & Quota Spend Tracker ---
+	orgRPMLimit := 600
+	if v := config.GetEnv("COBWEB_ORG_RPM_LIMIT", "BG_ORG_RPM_LIMIT"); v != "" {
+		if parsed, parseErr := strconv.Atoi(v); parseErr == nil && parsed >= 0 {
+			orgRPMLimit = parsed
+		}
+	}
 	var redisClient *redisclient.Client
-	var rateLimiter gwMiddleware.RateLimiter = gwMiddleware.NewMemoryRateLimiter(600)
-	redisAddr := os.Getenv("BG_REDIS_ADDR")
+	var rateLimiter gwMiddleware.RateLimiter = gwMiddleware.NewMemoryRateLimiter(orgRPMLimit)
+	redisAddr := config.GetEnv("COBWEB_REDIS_ADDR", "BG_REDIS_ADDR")
 	if redisAddr == "" {
-		redisAddr = os.Getenv("BG_REDIS_URL")
+		redisAddr = config.GetEnv("COBWEB_REDIS_URL", "BG_REDIS_URL")
 	}
 	if redisAddr == "" && cfg.Redis.URL != "" && cfg.Redis.URL != "redis://localhost:6379" {
 		redisAddr = cfg.Redis.URL
@@ -398,7 +491,7 @@ func New(cfg *config.Config) (*App, error) {
 		redisClient = redisclient.NewClientWithConfig(redisAddr, cfg.Redis.Password, cfg.Redis.DB, cfg.Redis.PoolSize)
 		if redisClient != nil {
 			log.Info("using pooled Redis for distributed rate limiting, key limits, circuit state, spend counters & cache", logger.String("redis_addr", redisAddr))
-			redisStore := routing.NewRedisDistributedStoreWithClient(redisClient, 600)
+			redisStore := routing.NewRedisDistributedStoreWithClient(redisClient, orgRPMLimit)
 			rateLimiter = redisStore
 			// Share circuit state across gateway replicas (graceful in-memory
 			// fallback when Redis is unavailable).
@@ -410,17 +503,32 @@ func New(cfg *config.Config) (*App, error) {
 	}
 	keyLimits := gwMiddleware.NewKeyLimitsWithRedis(redisClient)
 	spendTracker := gwMiddleware.NewSpendTracker(redisClient, 30*time.Second)
+	dataPipeline.SetSpendHook(func(ctx context.Context, evt *domainUsage.UsageEvent) {
+		if evt == nil || evt.EstimatedCost == nil || *evt.EstimatedCost <= 0 {
+			return
+		}
+		spendTracker.AddSpend(ctx, "org", evt.OrgID, *evt.EstimatedCost)
+		if evt.AppID != nil && *evt.AppID != "" {
+			spendTracker.AddSpend(ctx, "app", *evt.AppID, *evt.EstimatedCost)
+		}
+		if evt.ProjectID != nil && *evt.ProjectID != "" {
+			spendTracker.AddSpend(ctx, "project", *evt.ProjectID, *evt.EstimatedCost)
+		}
+		if evt.APIKeyID != nil && *evt.APIKeyID != "" {
+			spendTracker.AddSpend(ctx, "key", *evt.APIKeyID, *evt.EstimatedCost)
+		}
+	})
 
 	// --- Response cache (exact-match always; semantic optional) ---
-	if os.Getenv("BG_CACHE_ENABLED") == "true" {
+	if config.GetEnv("COBWEB_CACHE_ENABLED", "BG_CACHE_ENABLED") == "true" {
 		ttl := cache.DefaultTTL
-		if v := os.Getenv("BG_CACHE_TTL"); v != "" {
+		if v := config.GetEnv("COBWEB_CACHE_TTL", "BG_CACHE_TTL"); v != "" {
 			if d, parseErr := time.ParseDuration(v); parseErr == nil {
 				ttl = d
 			}
 		}
 		threshold := cache.DefaultThreshold
-		if v := os.Getenv("BG_CACHE_SIMILARITY_THRESHOLD"); v != "" {
+		if v := config.GetEnv("COBWEB_CACHE_SIMILARITY_THRESHOLD", "BG_CACHE_SIMILARITY_THRESHOLD"); v != "" {
 			if f, parseErr := strconv.ParseFloat(v, 64); parseErr == nil {
 				threshold = f
 			}
@@ -430,9 +538,9 @@ func New(cfg *config.Config) (*App, error) {
 		exactCache := cache.NewExactCache(cache.DefaultMaxEntries)
 		dataPipeline.SetExactCache(exactCache, ttl)
 
-		embedModel := os.Getenv("BG_CACHE_EMBEDDING_MODEL")
-		embedBase := os.Getenv("BG_CACHE_EMBEDDING_BASE_URL")
-		embedKey := os.Getenv("BG_CACHE_EMBEDDING_API_KEY")
+		embedModel := config.GetEnv("COBWEB_CACHE_EMBEDDING_MODEL", "BG_CACHE_EMBEDDING_MODEL")
+		embedBase := config.GetEnv("COBWEB_CACHE_EMBEDDING_BASE_URL", "BG_CACHE_EMBEDDING_BASE_URL")
+		embedKey := config.GetEnv("COBWEB_CACHE_EMBEDDING_API_KEY", "BG_CACHE_EMBEDDING_API_KEY")
 		if embedModel != "" && embedBase != "" && embedKey != "" {
 			embedClient := openai.NewClient("cache-embedder", "CacheEmbedder", embedBase, embedKey, provider.GetSharedHTTPClient())
 			embedder := cache.EmbedderFunc(func(ctx context.Context, text string) ([]float32, error) {
@@ -464,11 +572,11 @@ func New(cfg *config.Config) (*App, error) {
 				logger.String("store", cacheStoreKind),
 			)
 		} else {
-			log.Info("exact-match cache enabled; semantic cache disabled (BG_CACHE_EMBEDDING_MODEL/BASE_URL/API_KEY not configured)")
+			log.Info("exact-match cache enabled; semantic cache disabled (COBWEB_CACHE_EMBEDDING_MODEL/BASE_URL/API_KEY not configured)")
 		}
 	}
 
-	quotaMiddleware := gwMiddleware.QuotaMiddleware(func(ctx context.Context, keyID, appID, projectID, orgID string) (*gwMiddleware.QuotaSnapshot, error) {
+	quotaMiddleware := gwMiddleware.QuotaMiddlewareWithAlert(func(ctx context.Context, keyID, appID, projectID, orgID string) (*gwMiddleware.QuotaSnapshot, error) {
 		now := time.Now()
 		startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 		endOfMonth := startOfMonth.AddDate(0, 1, 0).Add(-time.Nanosecond)
@@ -511,6 +619,24 @@ func New(cfg *config.Config) (*App, error) {
 			}
 		}
 
+		if projectID != "" {
+			if budget, ok := loadProjectBudget(projectID); ok && budget > 0 {
+				level := &gwMiddleware.QuotaLevel{Budget: budget, Set: true}
+				if usageRepo != nil {
+					if spend, err := spendTracker.GetSpend(ctx, "project", projectID, func(c context.Context) (float64, error) {
+						s, e := usageRepo.GetProjectSummary(c, projectID, startOfMonth, endOfMonth)
+						if e != nil || s == nil {
+							return 0, e
+						}
+						return s.TotalCost, nil
+					}); err == nil {
+						level.Spend = spend
+					}
+				}
+				snap.Project = level
+			}
+		}
+
 		if monthlyBudget, softRatio, ok := loadBudget(orgID); ok {
 			level := &gwMiddleware.QuotaLevel{Budget: *monthlyBudget, Set: true}
 			if usageRepo != nil {
@@ -532,6 +658,20 @@ func New(cfg *config.Config) (*App, error) {
 			return nil, nil
 		}
 		return snap, nil
+	}, func(orgID, level, eventType string, spend, budget float64) {
+		webhookDispatcher.DispatchDebounced(
+			fmt.Sprintf("budget:%s:%s:%s", orgID, level, eventType),
+			5*time.Minute,
+			&domainWebhook.WebhookEvent{
+				EventType: eventType,
+				Data: map[string]any{
+					"organization_id": orgID,
+					"level":           level,
+					"spend_usd":       spend,
+					"budget_usd":      budget,
+				},
+			},
+		)
 	})
 
 	// --- Data Plane Router (:8080) ---
@@ -585,7 +725,7 @@ func New(cfg *config.Config) (*App, error) {
 	rawHandler := &gwHandler.RawHandler{Pipeline: dataPipeline}
 	dataRouter.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"service":"BettaGate Enterprise AI Gateway Data Plane","status":"ok","version":"0.1.0"}`))
+		_, _ = w.Write([]byte(`{"service":"Cobweb Enterprise AI Gateway Data Plane","status":"ok","version":"0.1.0"}`))
 	})
 	dataRouter.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -704,12 +844,12 @@ func New(cfg *config.Config) (*App, error) {
 	// --- Control-plane admin auth (AGENTS.md §2.5: Security Is a Feature) ---
 	// Management routes (providers, api-keys, routing, models, guardrails,
 	// webhooks, usage) require either a valid SSO session cookie (web dashboard)
-	// or an Authorization: Bearer <BG_ADMIN_TOKEN> (CLI / automation).
+	// or an Authorization: Bearer <COBWEB_ADMIN_TOKEN> (CLI / automation).
 	// Public SSO routes (login/callback/providers/me/logout) stay open.
-	adminToken := os.Getenv("BG_ADMIN_TOKEN")
+	adminToken := config.GetEnv("COBWEB_ADMIN_TOKEN", "BG_ADMIN_TOKEN")
 	devBypass := cfg.App.Env == "development" && adminToken == ""
 	if devBypass {
-		log.Warn("admin API auth bypass is ENABLED (development mode, no BG_ADMIN_TOKEN set) — do NOT use in production",
+		log.Warn("admin API auth bypass is ENABLED (development mode, no COBWEB_ADMIN_TOKEN set) — do NOT use in production",
 			logger.String("env", cfg.App.Env))
 	}
 	adminAuth := gwMiddleware.AdminAuthMiddleware(gwMiddleware.AdminAuthConfig{
@@ -733,7 +873,7 @@ func New(cfg *config.Config) (*App, error) {
 	})
 
 	ssoH.SetAdminToken(adminToken)
-	ssoH.SetAllowMock(cfg.App.Env == "development" || os.Getenv("BG_ALLOW_MOCK_SSO") == "true")
+	ssoH.SetAllowMock(cfg.App.Env == "development" || config.GetEnv("COBWEB_ALLOW_MOCK_SSO", "BG_ALLOW_MOCK_SSO") == "true")
 
 	adminRouter.Route("/api/v1", func(r chi.Router) {
 		// Public auth routes — no auth required.
@@ -749,6 +889,7 @@ func New(cfg *config.Config) (*App, error) {
 			providerH.SetAutoRouting(routingRepo, modelRepo, resolver)
 			providerH.SetValidator(validateProviderConfig)
 			providerH.SetProviderLookup(providerLookup)
+			providerH.SetHealthSync(healthProber.RegisterProvider, healthProber.UnregisterProvider)
 			apikeyH := serverHandler.NewAPIKeyHandler(apikeyRepo)
 			apikeyH.SetProjectRepository(projectRepo)
 			apikeyH.SetDefaultApplicationResolver(func(ctx context.Context, orgID string) (*string, error) {
@@ -772,6 +913,7 @@ func New(cfg *config.Config) (*App, error) {
 			auditH := serverHandler.NewAuditHandler(auditRepo, requestAuditRepo)
 			promptH := serverHandler.NewPromptHandler(promptRepo)
 			projectH := serverHandler.NewProjectHandler(projectRepo)
+			projectH.SetBudgetInvalidator(invalidateProjectBudgetCache)
 			modelpriceH := serverHandler.NewModelPriceHandler(modelpriceRepo)
 
 			// Protected management routes.
@@ -932,29 +1074,36 @@ func New(cfg *config.Config) (*App, error) {
 	app.workerWG.Add(1)
 	go func() {
 		defer app.workerWG.Done()
-		auditPayload := os.Getenv("BG_AUDIT_PAYLOAD") == "true"
-		for ev := range usageChan {
-			if ev == nil {
-				continue
+		auditPayload := config.GetEnv("COBWEB_AUDIT_PAYLOAD", "BG_AUDIT_PAYLOAD") == "true"
+		const maxBatch = 64
+		batch := make([]*domainUsage.UsageEvent, 0, maxBatch)
+		flushTicker := time.NewTicker(100 * time.Millisecond)
+		defer flushTicker.Stop()
+
+		flushBatch := func() {
+			if len(batch) == 0 {
+				return
 			}
 			if usageRepo != nil {
-				if err := usageRepo.Insert(context.Background(), ev); err != nil {
-					log.Warn("async record usage event failed", logger.Err(err))
-				}
-			}
-			if ev.EstimatedCost != nil && *ev.EstimatedCost > 0 {
-				spendTracker.AddSpend(context.Background(), "org", ev.OrgID, *ev.EstimatedCost)
-				if ev.AppID != nil {
-					spendTracker.AddSpend(context.Background(), "app", *ev.AppID, *ev.EstimatedCost)
-				}
-				if ev.APIKeyID != nil {
-					spendTracker.AddSpend(context.Background(), "key", *ev.APIKeyID, *ev.EstimatedCost)
+				if err := usageRepo.BatchInsert(context.Background(), batch); err != nil {
+					log.Warn("batch usage insert failed, falling back to row inserts", logger.Err(err))
+					for _, ev := range batch {
+						if rErr := usageRepo.Insert(context.Background(), ev); rErr != nil {
+							log.Warn("async record usage event failed", logger.Err(rErr))
+						}
+					}
 				}
 			}
 			if auditPayload && requestAuditRepo != nil {
-				promptText, _ := ev.Metadata["anonymized_prompt"].(string)
-				respText, _ := ev.Metadata["anonymized_response"].(string)
-				if promptText != "" || respText != "" || ev.Status != "success" {
+				for _, ev := range batch {
+					if ev == nil {
+						continue
+					}
+					promptText, _ := ev.Metadata["anonymized_prompt"].(string)
+					respText, _ := ev.Metadata["anonymized_response"].(string)
+					if promptText == "" && respText == "" && ev.Status == "success" {
+						continue
+					}
 					appID := ""
 					if ev.AppID != nil {
 						appID = *ev.AppID
@@ -979,7 +1128,6 @@ func New(cfg *config.Config) (*App, error) {
 					if ev.Status != "success" {
 						statusCode = 500
 					}
-
 					_ = requestAuditRepo.Insert(context.Background(), &domainAudit.RequestAuditLog{
 						RequestID:          ev.RequestID,
 						OrgID:              ev.OrgID,
@@ -997,6 +1145,26 @@ func New(cfg *config.Config) (*App, error) {
 					})
 				}
 			}
+			batch = batch[:0]
+		}
+
+		for {
+			select {
+			case ev, ok := <-usageChan:
+				if !ok {
+					flushBatch()
+					return
+				}
+				if ev == nil {
+					continue
+				}
+				batch = append(batch, ev)
+				if len(batch) >= maxBatch {
+					flushBatch()
+				}
+			case <-flushTicker.C:
+				flushBatch()
+			}
 		}
 	}()
 
@@ -1008,7 +1176,7 @@ func (a *App) Run() error {
 	shutdownTracer := observability.InitTracer(context.Background())
 	defer shutdownTracer()
 
-	a.log.Info("bettagate enterprise AI gateway started",
+	a.log.Info("cobweb enterprise AI gateway started",
 		logger.String("gateway_addr", a.cfg.Server.GatewayAddr),
 		logger.String("admin_addr", a.cfg.Server.AdminAddr),
 		logger.String("env", a.cfg.App.Env),
@@ -1018,6 +1186,24 @@ func (a *App) Run() error {
 	// Start background health prober
 	if a.healthProber != nil {
 		a.healthProber.Start(context.Background())
+	}
+
+	// Daily monthly-partition maintenance for usage_events & request_audit_logs
+	partCtx, stopPartitions := context.WithCancel(context.Background())
+	defer stopPartitions()
+	if a.dbPool != nil {
+		go func() {
+			ticker := time.NewTicker(24 * time.Hour)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ticker.C:
+					EnsureMonthlyPartitions(partCtx, a.dbPool, 3, a.log)
+				case <-partCtx.Done():
+					return
+				}
+			}
+		}()
 	}
 
 	errChan := make(chan error, 2)

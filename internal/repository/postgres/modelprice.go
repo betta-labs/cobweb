@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainModelPrice "github.com/betta-labs/bettagate/internal/domain/modelprice"
+	domainModelPrice "github.com/betta-labs/cobweb/internal/domain/modelprice"
 )
 
 type ModelPriceRepository struct {
@@ -23,12 +23,18 @@ func NewModelPriceRepository(pool *pgxpool.Pool) *ModelPriceRepository {
 // GetPriceResolvingOrg looks up price for (orgID, modelID). It first checks org-specific
 // override, then falls back to global override (NULL organization_id).
 func (r *ModelPriceRepository) GetPriceResolvingOrg(ctx context.Context, orgID, modelID string) (inputPrice, outputPrice float64, found bool, err error) {
+	inp, out, _, _, ok, err := r.GetFullPriceResolvingOrg(ctx, orgID, modelID)
+	return inp, out, ok, err
+}
+
+// GetFullPriceResolvingOrg looks up standard and prompt-cache pricing for (orgID, modelID).
+func (r *ModelPriceRepository) GetFullPriceResolvingOrg(ctx context.Context, orgID, modelID string) (inputPrice, outputPrice float64, cacheReadPrice, cacheCreatePrice *float64, found bool, err error) {
 	if r == nil || r.pool == nil || modelID == "" {
-		return 0, 0, false, nil
+		return 0, 0, nil, nil, false, nil
 	}
 
 	query := `
-		SELECT input_price, output_price
+		SELECT input_price, output_price, cache_read_input_price, cache_creation_input_price
 		FROM model_prices
 		WHERE (organization_id = NULLIF($1, '')::uuid OR organization_id IS NULL)
 		  AND model_id = $2
@@ -36,14 +42,15 @@ func (r *ModelPriceRepository) GetPriceResolvingOrg(ctx context.Context, orgID, 
 		LIMIT 1
 	`
 	var inp, out float64
-	err = r.pool.QueryRow(ctx, query, orgID, modelID).Scan(&inp, &out)
+	var cr, cc *float64
+	err = r.pool.QueryRow(ctx, query, orgID, modelID).Scan(&inp, &out, &cr, &cc)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
-			return 0, 0, false, nil
+			return 0, 0, nil, nil, false, nil
 		}
-		return 0, 0, false, fmt.Errorf("modelprice: query failed: %w", err)
+		return 0, 0, nil, nil, false, fmt.Errorf("modelprice: query failed: %w", err)
 	}
-	return inp, out, true, nil
+	return inp, out, cr, cc, true, nil
 }
 
 // Upsert inserts or updates a model price override for an organization (or global if orgID is empty).
@@ -56,19 +63,21 @@ func (r *ModelPriceRepository) Upsert(ctx context.Context, mp *domainModelPrice.
 	}
 
 	query := `
-		INSERT INTO model_prices (organization_id, model_id, provider_type, input_price, output_price, updated_by, created_at, updated_at)
-		VALUES (NULLIF($1, '')::uuid, $2, COALESCE(NULLIF($3, ''), 'custom'), $4, $5, $6, now(), now())
+		INSERT INTO model_prices (organization_id, model_id, provider_type, input_price, output_price, cache_read_input_price, cache_creation_input_price, updated_by, created_at, updated_at)
+		VALUES (NULLIF($1, '')::uuid, $2, COALESCE(NULLIF($3, ''), 'custom'), $4, $5, $6, $7, $8, now(), now())
 		ON CONFLICT (organization_id, model_id) DO UPDATE SET
-			provider_type = EXCLUDED.provider_type,
-			input_price   = EXCLUDED.input_price,
-			output_price  = EXCLUDED.output_price,
-			updated_by    = EXCLUDED.updated_by,
-			updated_at    = now()
-		RETURNING id, COALESCE(organization_id::text, ''), model_id, provider_type, input_price, output_price, COALESCE(updated_by, ''), created_at, updated_at
+			provider_type              = EXCLUDED.provider_type,
+			input_price                = EXCLUDED.input_price,
+			output_price               = EXCLUDED.output_price,
+			cache_read_input_price     = COALESCE(EXCLUDED.cache_read_input_price, model_prices.cache_read_input_price),
+			cache_creation_input_price = COALESCE(EXCLUDED.cache_creation_input_price, model_prices.cache_creation_input_price),
+			updated_by                 = EXCLUDED.updated_by,
+			updated_at                 = now()
+		RETURNING id, COALESCE(organization_id::text, ''), model_id, provider_type, input_price, output_price, cache_read_input_price, cache_creation_input_price, COALESCE(updated_by, ''), created_at, updated_at
 	`
 	var res domainModelPrice.ModelPrice
-	err := r.pool.QueryRow(ctx, query, mp.OrgID, mp.ModelID, mp.ProviderType, mp.InputPrice, mp.OutputPrice, mp.UpdatedBy).Scan(
-		&res.ID, &res.OrgID, &res.ModelID, &res.ProviderType, &res.InputPrice, &res.OutputPrice, &res.UpdatedBy, &res.CreatedAt, &res.UpdatedAt,
+	err := r.pool.QueryRow(ctx, query, mp.OrgID, mp.ModelID, mp.ProviderType, mp.InputPrice, mp.OutputPrice, mp.CacheReadInputPrice, mp.CacheCreationInputPrice, mp.UpdatedBy).Scan(
+		&res.ID, &res.OrgID, &res.ModelID, &res.ProviderType, &res.InputPrice, &res.OutputPrice, &res.CacheReadInputPrice, &res.CacheCreationInputPrice, &res.UpdatedBy, &res.CreatedAt, &res.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("modelprice: upsert failed: %w", err)
@@ -83,7 +92,7 @@ func (r *ModelPriceRepository) ListByOrg(ctx context.Context, orgID string) ([]*
 	}
 
 	query := `
-		SELECT id, COALESCE(organization_id::text, ''), model_id, provider_type, input_price, output_price, COALESCE(updated_by, ''), created_at, updated_at
+		SELECT id, COALESCE(organization_id::text, ''), model_id, provider_type, input_price, output_price, cache_read_input_price, cache_creation_input_price, COALESCE(updated_by, ''), created_at, updated_at
 		FROM model_prices
 		WHERE (organization_id = NULLIF($1, '')::uuid OR organization_id IS NULL)
 		ORDER BY model_id ASC
@@ -97,7 +106,7 @@ func (r *ModelPriceRepository) ListByOrg(ctx context.Context, orgID string) ([]*
 	var list []*domainModelPrice.ModelPrice
 	for rows.Next() {
 		var mp domainModelPrice.ModelPrice
-		if err := rows.Scan(&mp.ID, &mp.OrgID, &mp.ModelID, &mp.ProviderType, &mp.InputPrice, &mp.OutputPrice, &mp.UpdatedBy, &mp.CreatedAt, &mp.UpdatedAt); err != nil {
+		if err := rows.Scan(&mp.ID, &mp.OrgID, &mp.ModelID, &mp.ProviderType, &mp.InputPrice, &mp.OutputPrice, &mp.CacheReadInputPrice, &mp.CacheCreationInputPrice, &mp.UpdatedBy, &mp.CreatedAt, &mp.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("modelprice: scan failed: %w", err)
 		}
 		list = append(list, &mp)

@@ -1,4 +1,4 @@
-module github.com/betta-labs/bettagate
+module github.com/betta-labs/cobweb
 
 go 1.26.5
 

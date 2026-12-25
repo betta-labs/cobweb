@@ -37,7 +37,7 @@ type ProviderTemplate struct {
 }
 
 // ProviderTemplates is the baseline bootstrap catalog (synced to late-2026
-// active vendor lineups; runtime updates can override via BG_MODEL_CATALOG_PATH
+// active vendor lineups; runtime updates can override via COBWEB_MODEL_CATALOG_PATH
 // or live upstream /models discovery).
 var ProviderTemplates = []ProviderTemplate{
 	{

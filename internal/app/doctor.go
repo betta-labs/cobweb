@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/config"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/redisclient"
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/config"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/redisclient"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,7 +30,7 @@ type doctorCheck struct {
 	Detail string      `json:"detail"`
 }
 
-// RunDoctor executes BettaGate configuration, security, Redis, PostgreSQL,
+// RunDoctor executes Cobweb configuration, security, Redis, PostgreSQL,
 // schema migration, and provider credential/proxy diagnostics without binding
 // HTTP ports. Returns 0 when healthy (or warnings only) and 1 on failures.
 func RunDoctor(ctx context.Context, args []string, out io.Writer) int {
@@ -71,9 +71,9 @@ func RunDoctor(ctx context.Context, args []string, out io.Writer) int {
 		add("security.master_secret", statusPass, fmt.Sprintf("configured (len=%d)", secretLen))
 	}
 
-	if strings.TrimSpace(os.Getenv("BG_ADMIN_TOKEN")) == "" && strings.TrimSpace(os.Getenv("GITHUB_CLIENT_ID")) == "" && strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")) == "" && strings.TrimSpace(os.Getenv("OIDC_CLIENT_ID")) == "" {
+	if strings.TrimSpace(config.GetEnv("COBWEB_ADMIN_TOKEN", "BG_ADMIN_TOKEN")) == "" && strings.TrimSpace(os.Getenv("GITHUB_CLIENT_ID")) == "" && strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")) == "" && strings.TrimSpace(os.Getenv("OIDC_CLIENT_ID")) == "" {
 		if cfg.App.Env == "production" {
-			add("security.admin_auth", statusWarn, "neither BG_ADMIN_TOKEN nor OAuth/OIDC SSO env vars are configured")
+			add("security.admin_auth", statusWarn, "neither COBWEB_ADMIN_TOKEN nor OAuth/OIDC SSO env vars are configured")
 		} else {
 			add("security.admin_auth", statusPass, "dev mode auth active (mock SSO allowed in development)")
 		}
@@ -83,7 +83,7 @@ func RunDoctor(ctx context.Context, args []string, out io.Writer) int {
 
 	// Redis check (graceful fallback if unavailable).
 	if strings.TrimSpace(cfg.Redis.URL) == "" {
-		add("redis", statusWarn, "BG_REDIS_URL not configured (running with in-memory rate limits)")
+		add("redis", statusWarn, "COBWEB_REDIS_URL not configured (running with in-memory rate limits)")
 	} else {
 		rc := redisclient.NewClientWithConfig(cfg.Redis.URL, cfg.Redis.Password, cfg.Redis.DB, cfg.Redis.PoolSize)
 		if rc == nil {
@@ -102,7 +102,7 @@ func RunDoctor(ctx context.Context, args []string, out io.Writer) int {
 
 	// PostgreSQL connectivity, schema migrations, and provider secret decryption check.
 	if strings.TrimSpace(cfg.Database.URL) == "" {
-		add("database", statusFail, "BG_DATABASE_URL is empty")
+		add("database", statusFail, "COBWEB_DATABASE_URL is empty")
 		return printDoctorReport(out, checks, jsonOut)
 	}
 
@@ -154,7 +154,7 @@ func RunDoctor(ctx context.Context, args []string, out io.Writer) int {
 		}
 		switch {
 		case decryptErrs > 0:
-			add("providers", statusFail, fmt.Sprintf("total=%d, credential_decrypt_errors=%d (check BG_SECURITY_MASTER_SECRET)", len(provs), decryptErrs))
+			add("providers", statusFail, fmt.Sprintf("total=%d, credential_decrypt_errors=%d (check COBWEB_SECURITY_MASTER_SECRET)", len(provs), decryptErrs))
 		case proxyErrs > 0:
 			add("providers", statusFail, fmt.Sprintf("total=%d, invalid_outbound_proxy_count=%d", len(provs), proxyErrs))
 		default:
@@ -180,7 +180,7 @@ func printDoctorReport(out io.Writer, checks []doctorCheck, jsonOut bool) int {
 			"checks":  checks,
 		})
 	} else {
-		_, _ = fmt.Fprintln(out, "BettaGate Doctor Diagnostics")
+		_, _ = fmt.Fprintln(out, "Cobweb Doctor Diagnostics")
 		_, _ = fmt.Fprintln(out, "----------------------------")
 		for _, c := range checks {
 			_, _ = fmt.Fprintf(out, "[%s] %-24s %s\n", c.Status, c.Name, c.Detail)

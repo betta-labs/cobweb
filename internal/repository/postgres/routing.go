@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	"github.com/betta-labs/bettagate/internal/routing"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 type RoutingRepository struct {

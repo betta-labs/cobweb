@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/auth"
-	domainAPIKey "github.com/betta-labs/bettagate/internal/domain/apikey"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/auth"
+	domainAPIKey "github.com/betta-labs/cobweb/internal/domain/apikey"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 const (

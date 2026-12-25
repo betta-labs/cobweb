@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/betta-labs/bettagate/internal/domain/apikey"
+	"github.com/betta-labs/cobweb/internal/domain/apikey"
 )
 
 type APIKeyRepository struct {

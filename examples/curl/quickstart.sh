@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Quickstart cURL commands for BettaGate Enterprise AI Gateway
+# Quickstart cURL commands for Cobweb Enterprise AI Gateway
 
-GATEWAY_URL="${BG_GATEWAY_URL:-http://localhost:8080/v1}"
-API_KEY="${BG_API_KEY:-bg-sk-your-app-api-key}"
+GATEWAY_URL="${COBWEB_GATEWAY_URL:-http://localhost:8080/v1}"
+API_KEY="${COBWEB_API_KEY:-bg-sk-your-app-api-key}"
 
 echo "1. List Available Models (/v1/models):"
 curl -s "${GATEWAY_URL}/models" \
@@ -17,7 +17,7 @@ curl -s "${GATEWAY_URL}/chat/completions" \
     "model": "gpt-4o",
     "messages": [
       {"role": "system", "content": "You are a helpful assistant."},
-      {"role": "user", "content": "What is BettaGate?"}
+      {"role": "user", "content": "What is Cobweb?"}
     ]
   }' | jq .
 
@@ -41,5 +41,5 @@ curl -s "${GATEWAY_URL}/embeddings" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "text-embedding-3-small",
-    "input": "BettaGate enterprise AI gateway"
+    "input": "Cobweb enterprise AI gateway"
   }' | jq .

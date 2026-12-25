@@ -52,7 +52,7 @@ func startOIDCServer(t *testing.T, signWith *rsa.PrivateKey) *httptest.Server {
 			token := signTestIDToken(t, signWith, map[string]any{
 				"sub": "user-42", "iss": testIssuer, "aud": testClientID,
 				"exp":   time.Now().Add(time.Hour).Unix(),
-				"email": "dev@bettagate.io", "name": "Dev User", "picture": "https://avatar",
+				"email": "dev@cobweb.io", "name": "Dev User", "picture": "https://avatar",
 			})
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-123", "id_token": token})
 		default:
@@ -97,7 +97,7 @@ func TestOIDCExchangeCode_VerifiesIDToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExchangeCode failed: %v", err)
 	}
-	if profile.ID != "user-42" || profile.Email != "dev@bettagate.io" || profile.Name != "Dev User" {
+	if profile.ID != "user-42" || profile.Email != "dev@cobweb.io" || profile.Name != "Dev User" {
 		t.Errorf("unexpected profile: %+v", profile)
 	}
 }
@@ -116,7 +116,7 @@ func TestOIDCExchangeCode_RejectsBadSignature(t *testing.T) {
 	// Replace the id_token with one signed by a different key.
 	badToken := signTestIDToken(t, badKey, map[string]any{
 		"sub": "user-42", "iss": testIssuer, "aud": testClientID,
-		"exp": time.Now().Add(time.Hour).Unix(), "email": "dev@bettagate.io",
+		"exp": time.Now().Add(time.Hour).Unix(), "email": "dev@cobweb.io",
 	})
 	p.endpoints.TokenEndpoint = "https://unused" // avoid re-hitting server; test verifies signature directly
 

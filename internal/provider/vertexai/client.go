@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 const cloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"

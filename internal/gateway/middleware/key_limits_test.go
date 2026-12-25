@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/domain/apikey"
+	"github.com/betta-labs/cobweb/internal/domain/apikey"
 	"github.com/stretchr/testify/assert"
 )
 

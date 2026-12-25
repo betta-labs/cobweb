@@ -4,10 +4,10 @@ import (
 	"context"
 	"net/http"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
-	"github.com/betta-labs/bettagate/internal/gateway/guardrail"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
+	"github.com/betta-labs/cobweb/internal/gateway/guardrail"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 type GuardrailPlugin struct {

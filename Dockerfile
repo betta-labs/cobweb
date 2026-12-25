@@ -13,7 +13,7 @@ RUN go mod download
 COPY . .
 
 # Build statically compiled binary
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o bettagate ./cmd/bettagate
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o cobweb ./cmd/cobweb
 
 # Production Minimal Runtime Stage
 FROM alpine:3.19
@@ -22,9 +22,9 @@ RUN apk add --no-cache ca-certificates tzdata
 
 WORKDIR /app
 
-COPY --from=builder /app/bettagate /app/bettagate
+COPY --from=builder /app/cobweb /app/cobweb
 COPY --from=builder /app/migrations /app/migrations
 
 EXPOSE 8080 8081
 
-ENTRYPOINT ["/app/bettagate"]
+ENTRYPOINT ["/app/cobweb"]

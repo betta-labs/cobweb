@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func (c *Client) ImageGeneration(ctx context.Context, req *provider.ImageGenerationRequest) (*provider.ImageGenerationResponse, error) {

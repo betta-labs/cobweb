@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainModel "github.com/betta-labs/bettagate/internal/domain/model"
+	domainModel "github.com/betta-labs/cobweb/internal/domain/model"
 )
 
 type ModelRepository struct {

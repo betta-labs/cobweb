@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/routing"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 func TestRoutingRuleNotifyPayloadUnmarshal(t *testing.T) {

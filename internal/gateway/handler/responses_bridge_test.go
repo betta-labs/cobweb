@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
 )
 
 func TestParseOpenAIResponsesRequest(t *testing.T) {

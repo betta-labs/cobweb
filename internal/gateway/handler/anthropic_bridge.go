@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 )
 
@@ -60,7 +60,7 @@ type anthropicToolItem struct {
 }
 
 // parseAnthropicMessagesRequest translates an Anthropic /v1/messages JSON payload
-// into BettaGate's unified provider.ChatRequest so non-Anthropic upstreams
+// into Cobweb's unified provider.ChatRequest so non-Anthropic upstreams
 // (DeepSeek, OpenAI, Qwen, Ollama, Azure, etc.) can power Coding Agents like Claude Code.
 func parseAnthropicMessagesRequest(raw []byte) (*provider.ChatRequest, string, error) {
 	var body anthropicMessagesBody

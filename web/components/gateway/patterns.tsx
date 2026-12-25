@@ -4,7 +4,7 @@ import React from 'react';
 import { Panel } from './primitives';
 
 /**
- * BettaGate "Paper & Ink" composite patterns.
+ * Cobweb "Paper & Ink" composite patterns.
  * Internal reference: ../../DESIGN-SYSTEM.md
  */
 

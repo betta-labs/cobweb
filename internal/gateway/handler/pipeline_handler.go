@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/observability"
-	"github.com/betta-labs/bettagate/internal/observability/logger"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/headers"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/observability"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/provider"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/zap"
 )
@@ -26,33 +27,29 @@ type PipelineChatHandler struct {
 	Log      *logger.Logger
 }
 
-const bettaGateHeaderPrefix = "X-BettaGate-"
-const bettaGateHeaderPrefixLower = "x-bettagate-"
-
-// extractRouteMetadata reads X-BettaGate-* request headers into routing
-// attributes (e.g. X-BettaGate-Tier: gold -> {"tier": "gold"}) used by
-// conditional routing / canary rules.
+// extractRouteMetadata reads X-Cobweb-* (and legacy X-BettaGate-*) request
+// headers into routing attributes (e.g. X-Cobweb-Tier: gold -> {"tier":
+// "gold"}) used by conditional routing / canary rules. Legacy spellings are
+// accepted during the BettaGate -> Cobweb rename transition; the modern
+// spelling wins when both are present.
 func extractRouteMetadata(r *http.Request) map[string]string {
+	return routeMetadataFromHeaders(headers.Collect(r))
+}
+
+func routeMetadataFromHeaders(control map[string]string) map[string]string {
 	var meta map[string]string
-	for name, values := range r.Header {
-		if len(values) == 0 {
+	for key, val := range control {
+		suffix := strings.TrimPrefix(key, headers.PrefixLower())
+		// PII action is a governance directive, not a routing attribute, so it
+		// is excluded from route metadata (this matches the pre-rename
+		// behaviour for X-Betta-PII-Action).
+		if suffix == headers.SuffixPIIAction {
 			continue
 		}
-		// Go canonicalizes header keys (X-BettaGate-Tier -> X-Bettagate-Tier),
-		// so match case-insensitively.
-		lower := strings.ToLower(name)
-		if strings.HasPrefix(lower, bettaGateHeaderPrefixLower) {
-			key := strings.TrimPrefix(lower, bettaGateHeaderPrefixLower)
-			if meta == nil {
-				meta = make(map[string]string)
-			}
-			meta[key] = values[0]
-		} else if lower == "x-bettatag" {
-			if meta == nil {
-				meta = make(map[string]string)
-			}
-			meta["tag"] = values[0]
+		if meta == nil {
+			meta = make(map[string]string)
 		}
+		meta[suffix] = val
 	}
 	return meta
 }
@@ -81,7 +78,7 @@ func buildPipelineContext(r *http.Request, reqID, reqUser string) *pipeline.Pipe
 	if apiKeyID != "" {
 		keyIDPtr = &apiKeyID
 	}
-	userVal := strings.TrimSpace(r.Header.Get("X-BettaGate-User-ID"))
+	userVal := headers.Get(r, headers.SuffixUserID)
 	if userVal == "" {
 		userVal = strings.TrimSpace(reqUser)
 	}
@@ -89,16 +86,7 @@ func buildPipelineContext(r *http.Request, reqID, reqUser string) *pipeline.Pipe
 		userIDPtr = &userVal
 	}
 
-	headers := make(map[string]string)
-	for name, values := range r.Header {
-		if len(values) == 0 {
-			continue
-		}
-		lower := strings.ToLower(name)
-		if strings.HasPrefix(lower, "x-betta-") || strings.HasPrefix(lower, bettaGateHeaderPrefixLower) {
-			headers[lower] = values[0]
-		}
-	}
+	control := headers.Collect(r)
 
 	return &pipeline.PipelineContext{
 		OrgID:     orgID,
@@ -108,8 +96,8 @@ func buildPipelineContext(r *http.Request, reqID, reqUser string) *pipeline.Pipe
 		UserID:    userIDPtr,
 		APIKey:    apiKey,
 		RequestID: reqID,
-		Headers:   headers,
-		Metadata:  extractRouteMetadata(r),
+		Headers:   control,
+		Metadata:  routeMetadataFromHeaders(control),
 	}
 }
 

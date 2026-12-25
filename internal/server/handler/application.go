@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainApp "github.com/betta-labs/bettagate/internal/domain/application"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainApp "github.com/betta-labs/cobweb/internal/domain/application"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 

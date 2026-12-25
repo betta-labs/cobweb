@@ -6,18 +6,18 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/domain/apikey"
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	"github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/observability"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/mock"
-	"github.com/betta-labs/bettagate/internal/routing"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/domain/apikey"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	"github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/observability"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/mock"
+	"github.com/betta-labs/cobweb/internal/routing"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
-// BenchmarkDataPipeline_NonStreaming benchmarks the total overhead of BettaGate's
+// BenchmarkDataPipeline_NonStreaming benchmarks the total overhead of Cobweb's
 // data plane pipeline (auth context -> routing -> plugins -> mock provider).
 func BenchmarkDataPipeline_NonStreaming(b *testing.B) {
 	piiEngine := pii.NewNativeEngine()
@@ -50,7 +50,7 @@ func BenchmarkDataPipeline_NonStreaming(b *testing.B) {
 	req := &provider.ChatRequest{
 		Model: "gpt-4o",
 		Messages: []provider.ChatMessage{
-			{Role: "user", Content: "Hello from BettaGate performance benchmark."},
+			{Role: "user", Content: "Hello from Cobweb performance benchmark."},
 		},
 	}
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	domainUser "github.com/betta-labs/bettagate/internal/domain/user"
+	domainUser "github.com/betta-labs/cobweb/internal/domain/user"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

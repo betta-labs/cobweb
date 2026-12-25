@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/cache"
+	"github.com/betta-labs/cobweb/internal/cache"
 )
 
 func TestCosineSimilarity_ExactAndOrthogonal(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/domain/usage"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/routing"
+	"github.com/betta-labs/cobweb/internal/domain/usage"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 // ExecuteImageGeneration runs same-model failover for /v1/images/generations.

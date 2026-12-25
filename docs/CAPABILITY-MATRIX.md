@@ -1,6 +1,6 @@
-# BettaGate 能力矩阵 (Capability Matrix)
+# Cobweb 能力矩阵 (Capability Matrix)
 
-本文件定义了 BettaGate 支持的各模型 Provider 的功能支持情况与协议兼容性标准。
+本文件定义了 Cobweb 支持的各模型 Provider 的功能支持情况与协议兼容性标准。
 
 ## 一、 核心功能支持矩阵
 

@@ -1,14 +1,14 @@
-# BettaGate 贡献指南
+# Cobweb 贡献指南
 
-感谢你对 **BettaGate** 项目的关注与支持！我们热忱欢迎来自全球开发者的 Bug 报告、新功能建议、文档改进与 Pull Request 代码贡献。
+感谢你对 **Cobweb** 项目的关注与支持！我们热忱欢迎来自全球开发者的 Bug 报告、新功能建议、文档改进与 Pull Request 代码贡献。
 
-BettaGate 是一个**企业级 AI 网关**：旨在为企业接入、管理、路由和观测多个 AI 模型厂商提供可靠、统一、兼容 OpenAI 协议的底层基础设施。
+Cobweb 是一个**企业级 AI 网关**：旨在为企业接入、管理、路由和观测多个 AI 模型厂商提供可靠、统一、兼容 OpenAI 协议的底层基础设施。
 
 ---
 
 ## 1. 核心非协商原则
 
-在提交代码前，请确保你的贡献完全符合 BettaGate 的核心架构原则（详见 `AGENTS.md`）：
+在提交代码前，请确保你的贡献完全符合 Cobweb 的核心架构原则（详见 `AGENTS.md`）：
 
 1. **Model Capability Is Sacred（模型能力神圣不可侵犯）**：
    - **禁止**：在遇到错误或成本限制时，静默将高级模型（如 `gpt-4o`）自动降级为低级/弱模型（`gpt-4o-mini`）。
@@ -33,8 +33,8 @@ BettaGate 是一个**企业级 AI 网关**：旨在为企业接入、管理、�
 
 1. **克隆代码库**：
    ```bash
-   git clone https://github.com/betta-labs/bettagate.git
-   cd bettagate
+   git clone https://github.com/betta-labs/cobweb.git
+   cd cobweb
    ```
 
 2. **启动本地基础服务 (PostgreSQL & Redis)**：
@@ -48,7 +48,7 @@ BettaGate 是一个**企业级 AI 网关**：旨在为企业接入、管理、�
    ```
    或直接运行：
    ```bash
-   go run ./cmd/bettagate
+   go run ./cmd/cobweb
    ```
 
 4. **运行单元测试**：

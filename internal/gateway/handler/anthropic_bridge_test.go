@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/routing"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 type bridgeMockChatProvider struct{}
@@ -100,7 +100,7 @@ func TestParseAnthropicMessagesRequest(t *testing.T) {
 		"messages": [
 			{"role":"user","content":[{"type":"text","text":"Inspect"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}]},
 			{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read_file","input":{"path":"go.mod"}}]},
-			{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"module bettagate"}]}
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"module cobweb"}]}
 		]
 	}`
 
@@ -120,7 +120,7 @@ func TestParseAnthropicMessagesRequest(t *testing.T) {
 	if len(req.Messages[2].ToolCalls) != 1 || req.Messages[2].ToolCalls[0].ID != "toolu_1" {
 		t.Errorf("tool_use conversion mismatch: %+v", req.Messages[2])
 	}
-	if req.Messages[3].Role != "tool" || req.Messages[3].ToolCallID != "toolu_1" || req.Messages[3].Content != "module bettagate" {
+	if req.Messages[3].Role != "tool" || req.Messages[3].ToolCallID != "toolu_1" || req.Messages[3].Content != "module cobweb" {
 		t.Errorf("tool_result conversion mismatch: %+v", req.Messages[3])
 	}
 	if len(req.Tools) != 1 || req.Tools[0].Function.Name != "read_file" {

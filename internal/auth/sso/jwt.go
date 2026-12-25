@@ -22,7 +22,7 @@ type JWTClaims struct {
 
 func GenerateJWT(userID, email, name, role, masterSecret string, ttl time.Duration) (string, error) {
 	if masterSecret == "" {
-		masterSecret = "bettagate-default-secret-key-32bytes!"
+		masterSecret = "cobweb-default-secret-key-32bytes!"
 	}
 
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
@@ -47,7 +47,7 @@ func GenerateJWT(userID, email, name, role, masterSecret string, ttl time.Durati
 
 func ValidateJWT(tokenStr, masterSecret string) (*JWTClaims, error) {
 	if masterSecret == "" {
-		masterSecret = "bettagate-default-secret-key-32bytes!"
+		masterSecret = "cobweb-default-secret-key-32bytes!"
 	}
 
 	parts := strings.Split(tokenStr, ".")
@@ -81,9 +81,18 @@ func ValidateJWT(tokenStr, masterSecret string) (*JWTClaims, error) {
 	return &claims, nil
 }
 
+// Session cookie names. The admin session cookie was renamed from the legacy
+// bg_* prefix after the BettaGate -> Cobweb rename; LegacySessionCookieName is
+// still read so admin sessions created before the rename keep working.
+const (
+	SessionCookieName       = "cobweb_session"
+	LegacySessionCookieName = "bg_session"
+	SSOStateCookieName      = "cobweb_sso_state"
+)
+
 func SetSessionCookie(w http.ResponseWriter, tokenStr string) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     "bg_session",
+		Name:     SessionCookieName,
 		Value:    tokenStr,
 		Path:     "/",
 		HttpOnly: true,
@@ -93,11 +102,27 @@ func SetSessionCookie(w http.ResponseWriter, tokenStr string) {
 }
 
 func ClearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     "bg_session",
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		MaxAge:   -1,
-	})
+	for _, name := range []string{SessionCookieName, LegacySessionCookieName} {
+		http.SetCookie(w, &http.Cookie{
+			Name:     name,
+			Value:    "",
+			Path:     "/",
+			HttpOnly: true,
+			MaxAge:   -1,
+		})
+	}
+}
+
+// SessionCookieValue returns the admin session token carried by r, accepting
+// both the current and the pre-rename cookie name.
+func SessionCookieValue(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	for _, name := range []string{SessionCookieName, LegacySessionCookieName} {
+		if cookie, err := r.Cookie(name); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
+	}
+	return ""
 }

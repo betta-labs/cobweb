@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 type Transformer struct{}
@@ -126,14 +126,57 @@ func (t *Transformer) buildMessages(msgs []provider.ChatMessage) []map[string]an
 	return out
 }
 
+type openAIUsagePayload struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	PromptTokensDetails *struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details,omitempty"`
+	InputTokensDetails *struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"input_tokens_details,omitempty"`
+}
+
+func (u *openAIUsagePayload) toUsage() *provider.Usage {
+	if u == nil {
+		return nil
+	}
+	cached := 0
+	if u.PromptTokensDetails != nil && u.PromptTokensDetails.CachedTokens > 0 {
+		cached = u.PromptTokensDetails.CachedTokens
+	} else if u.InputTokensDetails != nil && u.InputTokensDetails.CachedTokens > 0 {
+		cached = u.InputTokensDetails.CachedTokens
+	}
+	return &provider.Usage{
+		PromptTokens:      u.PromptTokens,
+		CompletionTokens:  u.CompletionTokens,
+		TotalTokens:       u.TotalTokens,
+		CachedInputTokens: cached,
+	}
+}
+
 func (t *Transformer) TransformResponse(respBody []byte, statusCode int) (*provider.ChatResponse, error) {
 	if statusCode >= 400 {
 		return nil, t.NormalizeError(statusCode, respBody)
 	}
 
-	var chatResp provider.ChatResponse
-	if err := json.Unmarshal(respBody, &chatResp); err != nil {
+	var raw struct {
+		ID      string              `json:"id"`
+		Model   string              `json:"model"`
+		Choices []provider.Choice   `json:"choices"`
+		Usage   *openAIUsagePayload `json:"usage"`
+	}
+	if err := json.Unmarshal(respBody, &raw); err != nil {
 		return nil, fmt.Errorf("openai: failed to parse response JSON: %w", err)
+	}
+	chatResp := provider.ChatResponse{
+		ID:      raw.ID,
+		Model:   raw.Model,
+		Choices: raw.Choices,
+	}
+	if u := raw.Usage.toUsage(); u != nil {
+		chatResp.Usage = *u
 	}
 	return &chatResp, nil
 }
@@ -149,7 +192,7 @@ type openAISSEChunk struct {
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *provider.Usage `json:"usage,omitempty"`
+	Usage *openAIUsagePayload `json:"usage,omitempty"`
 }
 
 func (t *Transformer) TransformStreamChunk(chunk []byte) (*provider.StreamEvent, error) {
@@ -175,7 +218,7 @@ func (t *Transformer) TransformStreamChunk(chunk []byte) (*provider.StreamEvent,
 
 	event := &provider.StreamEvent{
 		ID:       sse.ID,
-		Usage:    sse.Usage,
+		Usage:    sse.Usage.toUsage(),
 		RawChunk: chunk,
 	}
 

@@ -110,3 +110,38 @@ func TestQuotaMiddleware_SoftWarningAndPass(t *testing.T) {
 		t.Errorf("expected 200 with nil snapshot, got %d", rec.Code)
 	}
 }
+
+func TestQuotaMiddlewareWithAlert_FiresBudgetWebhooks(t *testing.T) {
+	type alertCall struct {
+		org, level, eventType string
+	}
+	var alerts []alertCall
+	getter := func(_ context.Context, _, _, _, _ string) (*QuotaSnapshot, error) {
+		return &QuotaSnapshot{
+			Project:   &QuotaLevel{Budget: 100, Spend: 85, Set: true},
+			Org:       &QuotaLevel{Budget: 200, Spend: 210, Set: true},
+			SoftRatio: 0.8,
+		}, nil
+	}
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	mw := QuotaMiddlewareWithAlert(getter, func(orgID, level, eventType string, _, _ float64) {
+		alerts = append(alerts, alertCall{org: orgID, level: level, eventType: eventType})
+	})
+
+	req := httptest.NewRequest("POST", "/v1/chat/completions", nil).WithContext(quotaTestContext("org-alert", "proj-alert", "", "key-1"))
+	rec := httptest.NewRecorder()
+	mw(next).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on org exceed, got %d", rec.Code)
+	}
+	if len(alerts) != 2 {
+		t.Fatalf("expected 2 alerts (project warning + org exceeded), got %+v", alerts)
+	}
+	if alerts[0].level != "project" || alerts[0].eventType != "budget.warning" {
+		t.Fatalf("unexpected first alert: %+v", alerts[0])
+	}
+	if alerts[1].level != "organization" || alerts[1].eventType != "budget.exceeded" {
+		t.Fatalf("unexpected second alert: %+v", alerts[1])
+	}
+}

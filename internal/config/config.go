@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -71,7 +74,7 @@ func DefaultConfig() *Config {
 			ShutdownTimeout: 15 * time.Second,
 		},
 		Database: DatabaseConfig{
-			URL:             "postgres://bettagate:bettagate@localhost:5432/bettagate?sslmode=disable",
+			URL:             "postgres://cobweb:cobweb@localhost:5432/cobweb?sslmode=disable",
 			MaxOpenConns:    25,
 			MaxIdleConns:    10,
 			ConnMaxLifetime: 1 * time.Hour,
@@ -88,7 +91,7 @@ func DefaultConfig() *Config {
 			EnableRedaction: true,
 		},
 		Security: SecurityConfig{
-			MasterSecret: "bettagate-dev-master-secret-32b!",
+			MasterSecret: "cobweb-dev-master-secret-32bytes!",
 		},
 	}
 }
@@ -98,11 +101,11 @@ func Load() (*Config, error) {
 	cfg := DefaultConfig()
 
 	// Environment variable overrides
-	if v := getEnv("BG_ENV", "BETTAGATE_ENV", "APP_ENV"); v != "" {
+	if v := getEnv("COBWEB_ENV", "BG_ENV", "BETTAGATE_ENV", "APP_ENV"); v != "" {
 		cfg.App.Env = v
 	}
 
-	if v := getEnv("BG_GATEWAY_ADDR", "BETTAGATE_GATEWAY_ADDR", "GATEWAY_PORT"); v != "" {
+	if v := getEnv("COBWEB_GATEWAY_ADDR", "BG_GATEWAY_ADDR", "BETTAGATE_GATEWAY_ADDR", "GATEWAY_PORT"); v != "" {
 		if v[0] != ':' && !containsHostPort(v) {
 			cfg.Server.GatewayAddr = ":" + v
 		} else {
@@ -110,7 +113,7 @@ func Load() (*Config, error) {
 		}
 	}
 
-	if v := getEnv("BG_ADMIN_ADDR", "BETTAGATE_ADMIN_ADDR", "ADMIN_PORT"); v != "" {
+	if v := getEnv("COBWEB_ADMIN_ADDR", "BG_ADMIN_ADDR", "BETTAGATE_ADMIN_ADDR", "ADMIN_PORT"); v != "" {
 		if v[0] != ':' && !containsHostPort(v) {
 			cfg.Server.AdminAddr = ":" + v
 		} else {
@@ -118,27 +121,27 @@ func Load() (*Config, error) {
 		}
 	}
 
-	if v := getEnv("BG_DATABASE_URL", "BETTAGATE_DB_URL", "DATABASE_URL"); v != "" {
+	if v := getEnv("COBWEB_DATABASE_URL", "BG_DATABASE_URL", "BETTAGATE_DB_URL", "DATABASE_URL"); v != "" {
 		cfg.Database.URL = v
 	}
 
-	if v := getEnv("BG_REDIS_URL", "BETTAGATE_REDIS_URL", "REDIS_URL"); v != "" {
+	if v := getEnv("COBWEB_REDIS_URL", "BG_REDIS_URL", "BETTAGATE_REDIS_URL", "REDIS_URL"); v != "" {
 		cfg.Redis.URL = v
 	}
 
-	if v := getEnv("BG_LOG_LEVEL", "BETTAGATE_LOG_LEVEL", "LOG_LEVEL"); v != "" {
+	if v := getEnv("COBWEB_LOG_LEVEL", "BG_LOG_LEVEL", "BETTAGATE_LOG_LEVEL", "LOG_LEVEL"); v != "" {
 		cfg.Log.Level = v
 	}
 
-	if v := getEnv("BG_LOG_DEV", "BETTAGATE_LOG_DEV", "LOG_DEV"); v != "" {
+	if v := getEnv("COBWEB_LOG_DEV", "BG_LOG_DEV", "BETTAGATE_LOG_DEV", "LOG_DEV"); v != "" {
 		cfg.Log.Development = v == "true" || v == "1"
 	}
 
-	if v := getEnv("BG_SECURITY_MASTER_SECRET", "BETTAGATE_MASTER_SECRET", "MASTER_SECRET"); v != "" {
+	if v := getEnv("COBWEB_SECURITY_MASTER_SECRET", "BG_SECURITY_MASTER_SECRET", "BETTAGATE_MASTER_SECRET", "MASTER_SECRET"); v != "" {
 		cfg.Security.MasterSecret = v
 	}
 
-	if v := getEnv("BG_WEB_URL", "BETTAGATE_WEB_URL", "WEB_URL"); v != "" {
+	if v := getEnv("COBWEB_WEB_URL", "BG_WEB_URL", "BETTAGATE_WEB_URL", "WEB_URL"); v != "" {
 		cfg.Web.URL = v
 	}
 
@@ -149,11 +152,38 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-func getEnv(keys ...string) string {
+func getEnv(keys ...string) string { return GetEnv(keys...) }
+
+// LegacyEnvPrefix is the environment variable prefix used before the project
+// was renamed from BettaGate to Cobweb. Legacy BG_* names remain honoured as
+// deprecated fallbacks so existing deployments survive the rename; new
+// deployments should use COBWEB_*.
+const LegacyEnvPrefix = "BG_"
+
+// CurrentEnvPrefix is the preferred environment variable prefix.
+const CurrentEnvPrefix = "COBWEB_"
+
+var legacyEnvWarned sync.Map
+
+// GetEnv returns the value of the first non-empty environment variable among
+// keys. Callers pass the modern COBWEB_* name first and any legacy name after
+// it. A hit on a legacy BG_* variable logs a one-time deprecation warning that
+// names the preferred spelling, so the rename stays visible in upgrade logs.
+func GetEnv(keys ...string) string {
 	for _, key := range keys {
-		if val := os.Getenv(key); val != "" {
-			return val
+		val := os.Getenv(key)
+		if val == "" {
+			continue
 		}
+		if strings.HasPrefix(key, LegacyEnvPrefix) {
+			if _, warned := legacyEnvWarned.LoadOrStore(key, struct{}{}); !warned {
+				slog.Warn("legacy BG_* environment variable in use; rename to the cobweb prefix",
+					"legacy_env", key,
+					"preferred_env", CurrentEnvPrefix+strings.TrimPrefix(key, LegacyEnvPrefix),
+				)
+			}
+		}
+		return val
 	}
 	return ""
 }

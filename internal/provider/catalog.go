@@ -9,7 +9,7 @@ import (
 
 // CatalogManager separates model catalog & default pricing data from compiled
 // Go adapters. It seeds from ProviderTemplates and supports loading/reloading
-// external JSON overrides (e.g. BG_MODEL_CATALOG_PATH or synced vendor feeds)
+// external JSON overrides (e.g. COBWEB_MODEL_CATALOG_PATH or synced vendor feeds)
 // at runtime without recompiling the gateway binary.
 type CatalogManager struct {
 	mu        sync.RWMutex

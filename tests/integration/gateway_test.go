@@ -10,13 +10,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	gwHandler "github.com/betta-labs/bettagate/internal/gateway/handler"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
-	"github.com/betta-labs/bettagate/internal/routing"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	gwHandler "github.com/betta-labs/cobweb/internal/gateway/handler"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 // setupMockGateway sets up an in-memory DataPipeline and HTTP handler wired to mock upstream HTTP servers.

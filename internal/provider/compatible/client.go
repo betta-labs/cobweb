@@ -5,8 +5,8 @@
 package compatible
 
 import (
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
 	"net/http"
 )
 

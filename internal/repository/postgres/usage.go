@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
 )
 
 type UsageRepository struct {
@@ -33,18 +33,19 @@ func (r *UsageRepository) Insert(ctx context.Context, evt *domainUsage.UsageEven
 
 	query := `
 		INSERT INTO usage_events (
-			id, request_id, organization_id, api_key_id, application_id, user_id, provider_id, model_id,
-			input_tokens, output_tokens, total_tokens, usage_available, estimated_cost, currency, latency_ms,
-			status, error_code, metadata, created_at
+			id, request_id, organization_id, api_key_id, application_id, project_id, user_id, provider_id, model_id,
+			input_tokens, output_tokens, total_tokens, cached_input_tokens, cache_creation_tokens,
+			usage_available, estimated_cost, currency, latency_ms, status, error_code, metadata, created_at
 		) VALUES (
 			COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3::uuid,
 			CASE WHEN $4 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $4::uuid ELSE NULL END,
 			CASE WHEN $5 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $5::uuid ELSE NULL END,
 			CASE WHEN $6 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $6::uuid ELSE NULL END,
 			CASE WHEN $7 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $7::uuid ELSE NULL END,
-			$8,
-			$9, $10, $11, $12, $13, $14, $15,
-			$16, $17, $18, COALESCE(NULLIF($19, '0001-01-01T00:00:00Z'::timestamptz), now())
+			CASE WHEN $8 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $8::uuid ELSE NULL END,
+			$9,
+			$10, $11, $12, $13, $14, $15, $16, $17, $18,
+			$19, $20, $21, COALESCE(NULLIF($22, '0001-01-01T00:00:00Z'::timestamptz), now())
 		) RETURNING id, created_at
 	`
 
@@ -54,12 +55,15 @@ func (r *UsageRepository) Insert(ctx context.Context, evt *domainUsage.UsageEven
 		evt.OrgID,
 		evt.APIKeyID,
 		evt.AppID,
+		evt.ProjectID,
 		evt.UserID,
 		evt.ProviderID,
 		evt.ModelID,
 		evt.InputTokens,
 		evt.OutputTokens,
 		evt.TotalTokens,
+		evt.CachedInputTokens,
+		evt.CacheCreationTokens,
 		evt.UsageAvailable,
 		evt.EstimatedCost,
 		evt.Currency,
@@ -84,29 +88,38 @@ func (r *UsageRepository) BatchInsert(ctx context.Context, events []*domainUsage
 	batch := &pgx.Batch{}
 	query := `
 		INSERT INTO usage_events (
-			id, request_id, organization_id, api_key_id, application_id, user_id, provider_id, model_id,
-			input_tokens, output_tokens, total_tokens, usage_available, estimated_cost, currency, latency_ms,
-			status, error_code, metadata, created_at
+			id, request_id, organization_id, api_key_id, application_id, project_id, user_id, provider_id, model_id,
+			input_tokens, output_tokens, total_tokens, cached_input_tokens, cache_creation_tokens,
+			usage_available, estimated_cost, currency, latency_ms, status, error_code, metadata, created_at
 		) VALUES (
-			COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3::uuid, $4, $5, $6, $7, $8,
-			$9, $10, $11, $12, $13, $14, $15,
-			$16, $17, $18, COALESCE(NULLIF($19, '0001-01-01T00:00:00Z'::timestamptz), now())
+			COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2, $3::uuid,
+			CASE WHEN $4 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $4::uuid ELSE NULL END,
+			CASE WHEN $5 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $5::uuid ELSE NULL END,
+			CASE WHEN $6 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $6::uuid ELSE NULL END,
+			CASE WHEN $7 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $7::uuid ELSE NULL END,
+			CASE WHEN $8 ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $8::uuid ELSE NULL END,
+			$9,
+			$10, $11, $12, $13, $14, $15, $16, $17, $18,
+			$19, $20, $21, COALESCE(NULLIF($22, '0001-01-01T00:00:00Z'::timestamptz), now())
 		)
 	`
 
 	for _, evt := range events {
+		if evt == nil || evt.RequestID == "" || evt.OrgID == "" {
+			continue
+		}
 		metadataJSON, _ := json.Marshal(evt.Metadata)
 		batch.Queue(query,
-			evt.ID, evt.RequestID, evt.OrgID, evt.APIKeyID, evt.AppID, evt.UserID, evt.ProviderID, evt.ModelID,
-			evt.InputTokens, evt.OutputTokens, evt.TotalTokens, evt.UsageAvailable, evt.EstimatedCost, evt.Currency, evt.LatencyMs,
-			evt.Status, evt.ErrorCode, metadataJSON, evt.CreatedAt,
+			evt.ID, evt.RequestID, evt.OrgID, evt.APIKeyID, evt.AppID, evt.ProjectID, evt.UserID, evt.ProviderID, evt.ModelID,
+			evt.InputTokens, evt.OutputTokens, evt.TotalTokens, evt.CachedInputTokens, evt.CacheCreationTokens,
+			evt.UsageAvailable, evt.EstimatedCost, evt.Currency, evt.LatencyMs, evt.Status, evt.ErrorCode, metadataJSON, evt.CreatedAt,
 		)
 	}
 
 	br := r.pool.SendBatch(ctx, batch)
 	defer br.Close()
 
-	for i := 0; i < len(events); i++ {
+	for i := 0; i < batch.Len(); i++ {
 		_, err := br.Exec()
 		if err != nil {
 			return fmt.Errorf("usage: batch insert failed on item %d: %w", i, err)
@@ -230,6 +243,37 @@ func (r *UsageRepository) GetKeySummary(ctx context.Context, keyID string, from,
 		&summary.TotalCost,
 	); err != nil {
 		return nil, fmt.Errorf("usage: query key summary failed: %w", err)
+	}
+	return summary, nil
+}
+
+// GetProjectSummary returns aggregated usage and spend for a specific project over [from, to].
+func (r *UsageRepository) GetProjectSummary(ctx context.Context, projectID string, from, to time.Time) (*domainUsage.UsageSummary, error) {
+	query := `
+		SELECT
+			COALESCE(COUNT(*), 0) AS total_requests,
+			COALESCE(SUM(u.input_tokens), 0) AS total_prompt_tokens,
+			COALESCE(SUM(u.output_tokens), 0) AS total_completion_tokens,
+			COALESCE(SUM(u.total_tokens), 0) AS total_tokens,
+			COALESCE(SUM(u.estimated_cost), 0.0) AS total_cost
+		FROM usage_events u
+		LEFT JOIN api_keys k ON k.id = u.api_key_id
+		WHERE COALESCE(u.project_id, k.project_id) = $1::uuid
+		  AND u.created_at >= $2 AND u.created_at <= $3
+	`
+
+	summary := &domainUsage.UsageSummary{
+		PeriodStart: from,
+		PeriodEnd:   to,
+	}
+	if err := r.pool.QueryRow(ctx, query, projectID, from, to).Scan(
+		&summary.TotalRequests,
+		&summary.TotalPromptTokens,
+		&summary.TotalCompletionTokens,
+		&summary.TotalTokens,
+		&summary.TotalCost,
+	); err != nil {
+		return nil, fmt.Errorf("usage: query project summary failed: %w", err)
 	}
 	return summary, nil
 }

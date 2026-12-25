@@ -38,8 +38,8 @@ func TestPrintDoctorReport(t *testing.T) {
 }
 
 func TestRunDoctor_MissingDBURLExitsNonZero(t *testing.T) {
+	t.Setenv("COBWEB_DATABASE_URL", "")
 	t.Setenv("BG_DATABASE_URL", "")
-	t.Setenv("BETTAGATE_DB_URL", "")
 	t.Setenv("DATABASE_URL", "")
 	var buf bytes.Buffer
 	code := RunDoctor(context.Background(), []string{"--json"}, &buf)

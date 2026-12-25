@@ -6,7 +6,7 @@ import (
 )
 
 func TestGenerateAPIKey(t *testing.T) {
-	prefix := "sk-betta-test"
+	prefix := "sk-cobweb-test"
 	rawKey, keyHash, maskedKey, err := GenerateAPIKey(prefix)
 	if err != nil {
 		t.Fatalf("failed to generate API key: %v", err)

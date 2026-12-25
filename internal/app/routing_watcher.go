@@ -6,9 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
-	"github.com/betta-labs/bettagate/internal/routing"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 // routingChange is the payload broadcast by the routing_rules NOTIFY trigger.
@@ -34,7 +34,7 @@ func startRoutingWatcher(ctx context.Context, dbPool *pgxpool.Pool, routingRepo 
 		}
 		defer conn.Release()
 
-		if _, err := conn.Exec(ctx, "LISTEN bettagate_routing_changed"); err != nil {
+		if _, err := conn.Exec(ctx, "LISTEN cobweb_routing_changed"); err != nil {
 			log.Warn("routing watcher: LISTEN failed", logger.Err(err))
 			return
 		}

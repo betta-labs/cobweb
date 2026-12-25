@@ -3,7 +3,7 @@
 import React from 'react';
 
 /**
- * BettaGate "Paper & Ink" primitives.
+ * Cobweb "Paper & Ink" primitives.
  * Internal reference: ../../DESIGN-SYSTEM.md
  *
  * Design rules enforced here:

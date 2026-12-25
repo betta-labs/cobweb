@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 func TestMemoryResolverPriorityOrdering(t *testing.T) {

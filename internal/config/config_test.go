@@ -14,11 +14,11 @@ func TestDefaultConfigValid(t *testing.T) {
 }
 
 func TestEnvOverride(t *testing.T) {
-	os.Setenv("BETTAGATE_GATEWAY_ADDR", ":9090")
-	os.Setenv("BETTAGATE_LOG_LEVEL", "debug")
+	os.Setenv("COBWEB_GATEWAY_ADDR", ":9090")
+	os.Setenv("COBWEB_LOG_LEVEL", "debug")
 	defer func() {
-		os.Unsetenv("BETTAGATE_GATEWAY_ADDR")
-		os.Unsetenv("BETTAGATE_LOG_LEVEL")
+		os.Unsetenv("COBWEB_GATEWAY_ADDR")
+		os.Unsetenv("COBWEB_LOG_LEVEL")
 	}()
 
 	cfg, err := Load()
@@ -32,6 +32,42 @@ func TestEnvOverride(t *testing.T) {
 	if cfg.Log.Level != "debug" {
 		t.Errorf("expected Log.Level debug, got %s", cfg.Log.Level)
 	}
+}
+
+// TestEnvRenameCompat locks in the BettaGate -> Cobweb rename contract:
+// COBWEB_* wins when both spellings are set, and the legacy BG_* name is still
+// honoured when it is the only one present, so existing deployments keep
+// booting across the rename.
+func TestEnvRenameCompat(t *testing.T) {
+	t.Run("legacy BG_ name still resolves", func(t *testing.T) {
+		t.Setenv("BG_GATEWAY_ADDR", ":9191")
+		t.Setenv("COBWEB_GATEWAY_ADDR", "")
+		t.Setenv("COBWEB_ENV", "")
+		t.Setenv("COBWEB_GATEWAY_ADDR", "")
+		t.Setenv("GATEWAY_PORT", "")
+
+		if got := getEnv("COBWEB_GATEWAY_ADDR", "BG_GATEWAY_ADDR", "COBWEB_GATEWAY_ADDR", "GATEWAY_PORT"); got != ":9191" {
+			t.Errorf("expected legacy BG_ value to resolve, got %q", got)
+		}
+	})
+
+	t.Run("COBWEB_ name wins over legacy", func(t *testing.T) {
+		t.Setenv("BG_GATEWAY_ADDR", ":9191")
+		t.Setenv("COBWEB_GATEWAY_ADDR", ":9292")
+
+		if got := getEnv("COBWEB_GATEWAY_ADDR", "BG_GATEWAY_ADDR"); got != ":9292" {
+			t.Errorf("expected COBWEB_ name to win, got %q", got)
+		}
+	})
+
+	t.Run("unset resolves empty", func(t *testing.T) {
+		t.Setenv("BG_GATEWAY_ADDR", "")
+		t.Setenv("COBWEB_GATEWAY_ADDR", "")
+
+		if got := GetEnv("COBWEB_GATEWAY_ADDR", "BG_GATEWAY_ADDR"); got != "" {
+			t.Errorf("expected empty value when unset, got %q", got)
+		}
+	})
 }
 
 func TestValidationFailFast(t *testing.T) {
@@ -100,7 +136,7 @@ func TestValidationFailFast(t *testing.T) {
 
 func TestRedactedSummary(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.Database.URL = "postgres://user:super_secret_password@localhost:5432/bettagate?sslmode=disable"
+	cfg.Database.URL = "postgres://user:super_secret_password@localhost:5432/cobweb?sslmode=disable"
 	cfg.Security.MasterSecret = "my-super-secret-key-32b-length!"
 
 	summary := cfg.RedactedSummary()

@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainOrg "github.com/betta-labs/bettagate/internal/domain/organization"
+	domainOrg "github.com/betta-labs/cobweb/internal/domain/organization"
 )
 
 type OrganizationRepository struct {

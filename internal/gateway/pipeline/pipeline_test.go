@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/cache"
-	domainAPIKey "github.com/betta-labs/bettagate/internal/domain/apikey"
-	domainPrompt "github.com/betta-labs/bettagate/internal/domain/prompt"
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	domainUsage "github.com/betta-labs/bettagate/internal/domain/usage"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/observability"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/mock"
-	"github.com/betta-labs/bettagate/internal/routing"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/cache"
+	domainAPIKey "github.com/betta-labs/cobweb/internal/domain/apikey"
+	domainPrompt "github.com/betta-labs/cobweb/internal/domain/prompt"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	domainUsage "github.com/betta-labs/cobweb/internal/domain/usage"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/observability"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/mock"
+	"github.com/betta-labs/cobweb/internal/routing"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
 func TestIsClientGone(t *testing.T) {

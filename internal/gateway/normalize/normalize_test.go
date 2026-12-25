@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 )
 
 func TestWriteGatewayError(t *testing.T) {

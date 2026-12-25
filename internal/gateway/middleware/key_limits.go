@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/redisclient"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/redisclient"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -111,35 +111,52 @@ func (w *tokenWindow) total(now time.Time) int {
 }
 
 // ────────────────────────────────────────────────────────────────
-// Atomic Redis Lua scripts for multi-replica KeyLimits
+// Atomic Redis Lua scripts for sliding-window & leased KeyLimits
 // ────────────────────────────────────────────────────────────────
 
 var (
-	keyIncrExpireScript = redis.NewScript(`
-local current = redis.call("INCRBY", KEYS[1], tonumber(ARGV[1]))
-if current == tonumber(ARGV[1]) then
-	redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]))
+	keySlidingRPMScript = redis.NewScript(`
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", tonumber(ARGV[1]) - tonumber(ARGV[2]))
+local cur = redis.call("ZCARD", KEYS[1])
+if cur >= tonumber(ARGV[3]) then
+	return 0
 end
-return current
+redis.call("ZADD", KEYS[1], tonumber(ARGV[1]), ARGV[4])
+redis.call("EXPIRE", KEYS[1], 120)
+return 1
+`)
+
+	keySlidingTPMSumScript = redis.NewScript(`
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", tonumber(ARGV[1]) - tonumber(ARGV[2]))
+local entries = redis.call("ZRANGE", KEYS[1], 0, -1)
+local sum = 0
+for _, e in ipairs(entries) do
+	local tok = tonumber(string.match(e, ":([0-9]+)$") or "0")
+	if tok then sum = sum + tok end
+end
+return sum
+`)
+
+	keySlidingTPMRecordScript = redis.NewScript(`
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", tonumber(ARGV[1]) - tonumber(ARGV[2]))
+redis.call("ZADD", KEYS[1], tonumber(ARGV[1]), ARGV[3])
+redis.call("EXPIRE", KEYS[1], 120)
+return 1
 `)
 
 	concAcquireScript = redis.NewScript(`
-local cur = tonumber(redis.call("GET", KEYS[1]) or "0")
-if cur >= tonumber(ARGV[1]) then
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", tonumber(ARGV[1]))
+local cur = redis.call("ZCARD", KEYS[1])
+if cur >= tonumber(ARGV[2]) then
 	return 0
 end
-local nextVal = redis.call("INCR", KEYS[1])
-redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]))
+redis.call("ZADD", KEYS[1], tonumber(ARGV[3]), ARGV[4])
+redis.call("EXPIRE", KEYS[1], tonumber(ARGV[5]))
 return 1
 `)
 
 	concReleaseScript = redis.NewScript(`
-local cur = tonumber(redis.call("GET", KEYS[1]) or "0")
-if cur > 1 then
-	return redis.call("DECR", KEYS[1])
-end
-redis.call("DEL", KEYS[1])
-return 0
+return redis.call("ZREM", KEYS[1], ARGV[1])
 `)
 )
 
@@ -160,6 +177,7 @@ const (
 // gracefully to local in-memory windows if Redis is unreachable.
 type KeyLimits struct {
 	redisClient *redisclient.Client
+	seq         atomic.Uint64
 
 	mu       sync.Mutex
 	tpm      map[string]*tokenWindow
@@ -221,10 +239,13 @@ func (l *KeyLimits) checkRPM(keyID string, limit int, now time.Time) bool {
 	if rdb := l.redisClient.Raw(); rdb != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), keyLimitRedisTimeout)
 		defer cancel()
-		minuteKey := fmt.Sprintf("bettagate:keylimit:rpm:%s:%d", keyID, now.Unix()/60)
-		count, err := keyIncrExpireScript.Run(ctx, rdb, []string{minuteKey}, 1, 120).Int()
+		nowMs := now.UnixMilli()
+		seq := l.seq.Add(1)
+		zsetKey := fmt.Sprintf("cobweb:keylimit:rpm:sw:%s", keyID)
+		member := fmt.Sprintf("%d:%d:%d", nowMs, seq, time.Now().UnixNano())
+		ok, err := keySlidingRPMScript.Run(ctx, rdb, []string{zsetKey}, nowMs, 60000, limit, member).Int()
 		if err == nil {
-			return count <= limit
+			return ok == 1
 		}
 	}
 	allowed, _, _ := l.requestWindow(keyID).allow(limit, now)
@@ -235,16 +256,11 @@ func (l *KeyLimits) currentTPM(keyID string, now time.Time) int {
 	if rdb := l.redisClient.Raw(); rdb != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), keyLimitRedisTimeout)
 		defer cancel()
-		curMin := now.Unix() / 60
-		prevKey := fmt.Sprintf("bettagate:keylimit:tpm:%s:%d", keyID, curMin-1)
-		currKey := fmt.Sprintf("bettagate:keylimit:tpm:%s:%d", keyID, curMin)
-		vals, err := rdb.MGet(ctx, prevKey, currKey).Result()
-		if err == nil && len(vals) == 2 {
-			prevCount := parseRedisInt(vals[0])
-			currCount := parseRedisInt(vals[1])
-			// Approximate sliding 60s window weight from previous bucket.
-			weight := float64(60-now.Second()) / 60.0
-			return int(float64(prevCount)*weight) + currCount
+		nowMs := now.UnixMilli()
+		zsetKey := fmt.Sprintf("cobweb:keylimit:tpm:sw:%s", keyID)
+		total, err := keySlidingTPMSumScript.Run(ctx, rdb, []string{zsetKey}, nowMs, 60000).Int()
+		if err == nil {
+			return total
 		}
 	}
 	return l.tokenWindow(keyID).total(now)
@@ -257,22 +273,28 @@ func (l *KeyLimits) recordTPM(keyID string, tokens int, now time.Time) {
 	if rdb := l.redisClient.Raw(); rdb != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), keyLimitRedisTimeout)
 		defer cancel()
-		minuteKey := fmt.Sprintf("bettagate:keylimit:tpm:%s:%d", keyID, now.Unix()/60)
-		if _, err := keyIncrExpireScript.Run(ctx, rdb, []string{minuteKey}, tokens, 120).Result(); err == nil {
+		nowMs := now.UnixMilli()
+		seq := l.seq.Add(1)
+		zsetKey := fmt.Sprintf("cobweb:keylimit:tpm:sw:%s", keyID)
+		member := fmt.Sprintf("%d:%d:%d", nowMs, seq, tokens)
+		if _, err := keySlidingTPMRecordScript.Run(ctx, rdb, []string{zsetKey}, nowMs, 60000, member).Result(); err == nil {
 			return
 		}
 	}
 	l.tokenWindow(keyID).record(now, tokens)
 }
 
-func (l *KeyLimits) acquireConcurrency(keyID string, maxConc int) (acquired bool, usedRedis bool) {
+func (l *KeyLimits) acquireConcurrency(keyID string, maxConc int) (acquired bool, usedRedis bool, leaseID string) {
 	if rdb := l.redisClient.Raw(); rdb != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), keyLimitRedisTimeout)
 		defer cancel()
-		concKey := fmt.Sprintf("bettagate:keylimit:conc:%s", keyID)
-		ok, err := concAcquireScript.Run(ctx, rdb, []string{concKey}, maxConc, concLeaseSeconds).Int()
+		nowSec := time.Now().Unix()
+		expireAt := nowSec + concLeaseSeconds
+		leaseID = fmt.Sprintf("%d:%d", time.Now().UnixNano(), l.seq.Add(1))
+		concKey := fmt.Sprintf("cobweb:keylimit:conc:z:%s", keyID)
+		ok, err := concAcquireScript.Run(ctx, rdb, []string{concKey}, nowSec, maxConc, expireAt, leaseID, concLeaseSeconds+60).Int()
 		if err == nil {
-			return ok == 1, true
+			return ok == 1, true, leaseID
 		}
 	}
 
@@ -280,43 +302,25 @@ func (l *KeyLimits) acquireConcurrency(keyID string, maxConc int) (acquired bool
 	for {
 		cur := atomic.LoadInt64(counter)
 		if cur >= int64(maxConc) {
-			return false, false
+			return false, false, ""
 		}
 		if atomic.CompareAndSwapInt64(counter, cur, cur+1) {
-			return true, false
+			return true, false, ""
 		}
 	}
 }
 
-func (l *KeyLimits) releaseConcurrency(keyID string, usedRedis bool) {
+func (l *KeyLimits) releaseConcurrency(keyID string, usedRedis bool, leaseID string) {
 	if usedRedis {
 		if rdb := l.redisClient.Raw(); rdb != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), keyLimitRedisTimeout)
 			defer cancel()
-			concKey := fmt.Sprintf("bettagate:keylimit:conc:%s", keyID)
-			_, _ = concReleaseScript.Run(ctx, rdb, []string{concKey}).Result()
+			concKey := fmt.Sprintf("cobweb:keylimit:conc:z:%s", keyID)
+			_, _ = concReleaseScript.Run(ctx, rdb, []string{concKey}, leaseID).Result()
 			return
 		}
 	}
 	atomic.AddInt64(l.counter(keyID), -1)
-}
-
-func parseRedisInt(v any) int {
-	if v == nil {
-		return 0
-	}
-	s, ok := v.(string)
-	if !ok {
-		return 0
-	}
-	n := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return 0
-		}
-		n = n*10 + int(s[i]-'0')
-	}
-	return n
 }
 
 // KeyLimitsMiddleware enforces per-key RPM / TPM / concurrency limits.
@@ -368,7 +372,7 @@ func KeyLimitsMiddleware(limits *KeyLimits) func(http.Handler) http.Handler {
 
 			// ── 3. Per-key concurrency ──
 			if apiKey.MaxConcurrency != nil && *apiKey.MaxConcurrency > 0 {
-				ok, usedRedis := limits.acquireConcurrency(keyID, *apiKey.MaxConcurrency)
+				ok, usedRedis, leaseID := limits.acquireConcurrency(keyID, *apiKey.MaxConcurrency)
 				if !ok {
 					notifyBlockObserver(r, "concurrency_exceeded")
 					normalize.WriteGatewayError(w, r, normalize.NewGatewayError(
@@ -376,7 +380,7 @@ func KeyLimitsMiddleware(limits *KeyLimits) func(http.Handler) http.Handler {
 						"Concurrency limit exceeded for this API key. Retry when in-flight requests complete.", nil))
 					return
 				}
-				defer limits.releaseConcurrency(keyID, usedRedis)
+				defer limits.releaseConcurrency(keyID, usedRedis, leaseID)
 			}
 
 			// ── 4. Attach token-usage carrier for post-call TPM accounting ──

@@ -3,7 +3,7 @@ package gemini
 import (
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestTransformRequest_MultiTurnToolUse(t *testing.T) {

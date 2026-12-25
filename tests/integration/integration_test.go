@@ -3,8 +3,8 @@ package integration
 import (
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/app"
-	"github.com/betta-labs/bettagate/internal/config"
+	"github.com/betta-labs/cobweb/internal/app"
+	"github.com/betta-labs/cobweb/internal/config"
 )
 
 // TestAppBootsWithoutDatabase is a wiring smoke test: app.New must succeed in
@@ -30,7 +30,7 @@ func TestAppBootsWithoutDatabase(t *testing.T) {
 func TestAppBootsWithInvalidDatabaseURL(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.App.Env = "development"
-	cfg.Database.URL = "postgres://user:pass@127.0.0.1:1/bettagate?sslmode=disable"
+	cfg.Database.URL = "postgres://user:pass@127.0.0.1:1/cobweb?sslmode=disable"
 
 	application, err := app.New(cfg)
 	if err != nil {

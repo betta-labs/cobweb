@@ -3,7 +3,7 @@ package provider_test
 import (
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestProviderTemplates_CatalogCompleteness(t *testing.T) {

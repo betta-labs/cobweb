@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import { readPreference, writePreference, STORAGE_NAMES } from '../../lib/storage';
 import {
     Sparkles,
     Send,
@@ -60,7 +61,7 @@ export default function PlaygroundPage() {
 
     useEffect(() => {
         if (typeof window !== "undefined") {
-            const cachedKey = window.sessionStorage.getItem("bettagate_runtime_api_key");
+            const cachedKey = readPreference("session", STORAGE_NAMES.runtimeApiKey);
             if (cachedKey) setRuntimeApiKey(cachedKey);
         }
         api.getModels()
@@ -116,7 +117,7 @@ export default function PlaygroundPage() {
             headers["Authorization"] = `Bearer ${runtimeApiKey.trim()}`;
         }
         if (piiAction !== "none") {
-            headers["X-Betta-PII-Action"] = piiAction;
+            headers["X-Cobweb-PII-Action"] = piiAction;
         }
 
         const payload = {
@@ -235,14 +236,14 @@ export default function PlaygroundPage() {
 
         if (selectedLang === "curl") {
             return `curl -X POST "${gwURL}/v1/chat/completions" \\
-  -H "Authorization: Bearer sk-betta-your-api-key" \\
+  -H "Authorization: Bearer sk-cobweb-your-api-key" \\
   -H "Content-Type: application/json" \\
-  -H "X-Betta-PII-Action: ${piiAction}" \\
+  -H "X-Cobweb-PII-Action: ${piiAction}" \\
   -d '{
     "model": "${m}",
     "messages": [
       {"role": "system", "content": ${JSON.stringify(systemPrompt)}},
-      {"role": "user", "content": ${JSON.stringify(userPrompt || "Hello BettaGate")}}
+      {"role": "user", "content": ${JSON.stringify(userPrompt || "Hello Cobweb")}}
     ],
     "temperature": ${temperature},
     "stream": ${stream}
@@ -254,15 +255,15 @@ export default function PlaygroundPage() {
 
 client = OpenAI(
     base_url="${gwURL}/v1",
-    api_key="sk-betta-your-api-key",
-    default_headers={"X-Betta-PII-Action": "${piiAction}"}
+    api_key="sk-cobweb-your-api-key",
+    default_headers={"X-Cobweb-PII-Action": "${piiAction}"}
 )
 
 response = client.chat.completions.create(
     model="${m}",
     messages=[
         {"role": "system", "content": "${systemPrompt}"},
-        {"role": "user", "content": "${userPrompt.replace(/"/g, '\\"') || "Hello BettaGate"}"}
+        {"role": "user", "content": "${userPrompt.replace(/"/g, '\\"') || "Hello Cobweb"}"}
     ],
     temperature=${temperature},
     stream=${stream ? "True" : "False"}
@@ -276,8 +277,8 @@ ${stream ? `for chunk in response:\n    if chunk.choices[0].delta.content:\n    
 
 const openai = new OpenAI({
   baseURL: "${gwURL}/v1",
-  apiKey: "sk-betta-your-api-key",
-  defaultHeaders: { "X-Betta-PII-Action": "${piiAction}" }
+  apiKey: "sk-cobweb-your-api-key",
+  defaultHeaders: { "X-Cobweb-PII-Action": "${piiAction}" }
 });
 
 async function main() {
@@ -285,7 +286,7 @@ async function main() {
     model: "${m}",
     messages: [
       { role: "system", content: "${systemPrompt}" },
-      { role: "user", content: "${userPrompt.replace(/"/g, '\\"') || "Hello BettaGate"}" }
+      { role: "user", content: "${userPrompt.replace(/"/g, '\\"') || "Hello Cobweb"}" }
     ],
     temperature: ${temperature},
     stream: ${stream ? "true" : "false"},
@@ -312,16 +313,16 @@ func main() {
 		"model": "${m}",
 		"messages": []map[string]string{
 			{"role": "system", "content": "${systemPrompt}"},
-			{"role": "user", "content": "${userPrompt || "Hello BettaGate"}"},
+			{"role": "user", "content": "${userPrompt || "Hello Cobweb"}"},
 		},
 		"stream": ${stream},
 	}
 	body, _ := json.Marshal(payload)
 
 	req, _ := http.NewRequest("POST", "${gwURL}/v1/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer sk-betta-your-api-key")
+	req.Header.Set("Authorization", "Bearer sk-cobweb-your-api-key")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Betta-PII-Action", "${piiAction}")
+	req.Header.Set("X-Cobweb-PII-Action", "${piiAction}")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -389,9 +390,7 @@ func main() {
                             value={runtimeApiKey}
                             onChange={(e) => {
                                 setRuntimeApiKey(e.target.value);
-                                if (typeof window !== "undefined") {
-                                    window.sessionStorage.setItem("bettagate_runtime_api_key", e.target.value);
-                                }
+                                writePreference("session", STORAGE_NAMES.runtimeApiKey, e.target.value);
                             }}
                             placeholder={t("apikeys.runtimeKeyPlaceholder")}
                         />

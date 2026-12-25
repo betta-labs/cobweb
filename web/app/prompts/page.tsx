@@ -103,8 +103,8 @@ export default function PromptsPage() {
                         >
                             {"{{variable}}"}
                         </code>{" "}
-                        placeholders. Send <code>X-BettaGate-Prompt-ID</code> +{" "}
-                        <code>X-BettaGate-Prompt-Variables</code> headers to
+                        placeholders. Send <code>X-Cobweb-Prompt-ID</code> +{" "}
+                        <code>X-Cobweb-Prompt-Variables</code> headers to
                         inject.
                     </>
                 }

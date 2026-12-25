@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/observability"
+	"github.com/betta-labs/cobweb/internal/observability"
 	"golang.org/x/net/proxy"
 )
 
@@ -29,7 +29,7 @@ func GetSharedHTTPClient() *http.Client {
 	return sharedHTTPClient
 }
 
-// NewHTTPClient returns an http.Client with BettaGate's default connection
+// NewHTTPClient returns an http.Client with Cobweb's default connection
 // pool and a tracing transport that injects the W3C traceparent header from
 // the request context into upstream calls. Adapters with per-provider clients
 // (DeepSeek, Azure, Bedrock, Qianfan) use this so traces propagate end-to-end.
@@ -131,7 +131,7 @@ func defaultTransport() *http.Transport {
 }
 
 // tracingTransport injects the W3C traceparent header into outbound requests
-// when the request context carries BettaGate trace context, so traces span
+// when the request context carries Cobweb trace context, so traces span
 // from client -> gateway -> upstream provider.
 type tracingTransport struct {
 	base http.RoundTripper

@@ -3,8 +3,8 @@ package handler
 import (
 	"net/http"
 
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 const defaultOrgID = "00000000-0000-0000-0000-000000000001"

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 // QuotaLevel is one budget dimension (API key, application or organization).
@@ -28,10 +28,19 @@ type QuotaSnapshot struct {
 // nil snapshot disables quota enforcement for that request.
 type QuotaGetter func(ctx context.Context, keyID, appID, projectID, orgID string) (*QuotaSnapshot, error)
 
+// QuotaAlertFunc is invoked asynchronously when a soft warning or hard budget limit triggers.
+type QuotaAlertFunc func(orgID, level, eventType string, spend, budget float64)
+
 // QuotaMiddleware enforces enterprise Monthly Budget Quotas with Soft (80%)
 // warning and Hard (100%) block limits. Checks run at API-key level, then
 // application, then project, then organization — the first exceeded dimension blocks.
 func QuotaMiddleware(getter QuotaGetter) func(http.Handler) http.Handler {
+	return QuotaMiddlewareWithAlert(getter, nil)
+}
+
+// QuotaMiddlewareWithAlert behaves like QuotaMiddleware and notifies onAlert on
+// soft-threshold warnings and hard budget blocks.
+func QuotaMiddlewareWithAlert(getter QuotaGetter, onAlert QuotaAlertFunc) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if getter == nil {
@@ -75,6 +84,9 @@ func QuotaMiddleware(getter QuotaGetter) func(http.Handler) http.Handler {
 				}
 				if item.level.Spend >= item.level.Budget {
 					notifyBlockObserver(r, "budget_exceeded")
+					if onAlert != nil {
+						onAlert(orgID, item.name, "budget.exceeded", item.level.Spend, item.level.Budget)
+					}
 					normalize.WriteError(w, r, http.StatusTooManyRequests, "rate_limit_error",
 						fmt.Sprintf("monthly budget quota of $%.2f exceeded at %s level (current spend: $%.2f)",
 							item.level.Budget, item.name, item.level.Spend),
@@ -85,6 +97,9 @@ func QuotaMiddleware(getter QuotaGetter) func(http.Handler) http.Handler {
 					w.Header().Set("X-Budget-Warning",
 						fmt.Sprintf("%.0f%% budget threshold reached at %s level ($%.2f / $%.2f)",
 							softRatio*100, item.name, item.level.Spend, item.level.Budget))
+					if onAlert != nil {
+						onAlert(orgID, item.name, "budget.warning", item.level.Spend, item.level.Budget)
+					}
 				}
 			}
 

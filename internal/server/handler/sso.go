@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/auth/sso"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/auth/sso"
+	"github.com/betta-labs/cobweb/internal/config"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -41,34 +41,34 @@ func (h *SSOHandler) isMockAllowed() bool {
 	if h.allowMock != nil {
 		return *h.allowMock
 	}
-	if os.Getenv("BG_ALLOW_MOCK_SSO") == "true" {
+	if config.GetEnv("COBWEB_ALLOW_MOCK_SSO", "BG_ALLOW_MOCK_SSO") == "true" {
 		return true
 	}
-	if os.Getenv("BG_ALLOW_MOCK_SSO") == "false" {
+	if config.GetEnv("COBWEB_ALLOW_MOCK_SSO", "BG_ALLOW_MOCK_SSO") == "false" {
 		return false
 	}
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("BG_ENV")))
+	env := strings.ToLower(strings.TrimSpace(config.GetEnv("COBWEB_ENV", "BG_ENV")))
 	return env == "" || env == "development" || env == "dev"
 }
 
 func NewSSOHandler(userRepo *postgres.UserRepository, masterSecret string) *SSOHandler {
 	providers := make(map[string]sso.OAuthProvider)
-	defaultRole := strings.TrimSpace(os.Getenv("BG_SSO_DEFAULT_ROLE"))
+	defaultRole := strings.TrimSpace(config.GetEnv("COBWEB_SSO_DEFAULT_ROLE", "BG_SSO_DEFAULT_ROLE"))
 	if defaultRole == "" {
 		defaultRole = "admin"
 	}
 
 	// Register GitHub OAuth if configured
-	ghClientID := os.Getenv("BG_SSO_GITHUB_CLIENT_ID")
-	ghSecret := os.Getenv("BG_SSO_GITHUB_CLIENT_SECRET")
+	ghClientID := config.GetEnv("COBWEB_SSO_GITHUB_CLIENT_ID", "BG_SSO_GITHUB_CLIENT_ID")
+	ghSecret := config.GetEnv("COBWEB_SSO_GITHUB_CLIENT_SECRET", "BG_SSO_GITHUB_CLIENT_SECRET")
 	if ghClientID != "" && ghSecret != "" {
 		gh := sso.NewGitHubOAuthProvider(ghClientID, ghSecret)
 		providers["github"] = gh
 	}
 
 	// Google (OpenID Connect).
-	if googleID := os.Getenv("BG_SSO_GOOGLE_CLIENT_ID"); googleID != "" {
-		googleSecret := os.Getenv("BG_SSO_GOOGLE_CLIENT_SECRET")
+	if googleID := config.GetEnv("COBWEB_SSO_GOOGLE_CLIENT_ID", "BG_SSO_GOOGLE_CLIENT_ID"); googleID != "" {
+		googleSecret := config.GetEnv("COBWEB_SSO_GOOGLE_CLIENT_SECRET", "BG_SSO_GOOGLE_CLIENT_SECRET")
 		if googleSecret != "" {
 			if gp, err := sso.NewOIDCProvider("google", googleID, googleSecret, sso.GoogleDiscoveryURL); err == nil {
 				providers["google"] = gp
@@ -79,9 +79,9 @@ func NewSSOHandler(userRepo *postgres.UserRepository, masterSecret string) *SSOH
 	}
 
 	// Generic OpenID Connect provider (Okta, Keycloak, Azure AD, ...).
-	if discoveryURL := os.Getenv("BG_SSO_OIDC_DISCOVERY_URL"); discoveryURL != "" {
-		oidcID := os.Getenv("BG_SSO_OIDC_CLIENT_ID")
-		oidcSecret := os.Getenv("BG_SSO_OIDC_CLIENT_SECRET")
+	if discoveryURL := config.GetEnv("COBWEB_SSO_OIDC_DISCOVERY_URL", "BG_SSO_OIDC_DISCOVERY_URL"); discoveryURL != "" {
+		oidcID := config.GetEnv("COBWEB_SSO_OIDC_CLIENT_ID", "BG_SSO_OIDC_CLIENT_ID")
+		oidcSecret := config.GetEnv("COBWEB_SSO_OIDC_CLIENT_SECRET", "BG_SSO_OIDC_CLIENT_SECRET")
 		if oidcID != "" && oidcSecret != "" {
 			if op, err := sso.NewOIDCProvider("oidc", oidcID, oidcSecret, discoveryURL); err == nil {
 				providers["oidc"] = op
@@ -111,7 +111,7 @@ func (h *SSOHandler) ListProviders(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// TokenLogin exchanges a configured admin access token (BG_ADMIN_TOKEN) for an authenticated admin session cookie.
+// TokenLogin exchanges a configured admin access token (COBWEB_ADMIN_TOKEN) for an authenticated admin session cookie.
 func (h *SSOHandler) TokenLogin(w http.ResponseWriter, r *http.Request) {
 	if h.adminToken == "" {
 		normalize.WriteError(w, r, http.StatusForbidden, "forbidden", "admin token login is not configured", "token_login_disabled")
@@ -129,7 +129,7 @@ func (h *SSOHandler) TokenLogin(w http.ResponseWriter, r *http.Request) {
 		normalize.WriteError(w, r, http.StatusUnauthorized, "unauthorized", "invalid admin access token", "invalid_token")
 		return
 	}
-	jwtToken, err := sso.GenerateJWT("admin-token-user", "admin@bettagate.local", "BettaGate Admin", "admin", h.masterSecret, 24*time.Hour)
+	jwtToken, err := sso.GenerateJWT("admin-token-user", "admin@cobweb.local", "Cobweb Admin", "admin", h.masterSecret, 24*time.Hour)
 	if err != nil {
 		normalize.WriteError(w, r, http.StatusInternalServerError, "internal_error", "failed to issue session token", "session_error")
 		return
@@ -139,8 +139,8 @@ func (h *SSOHandler) TokenLogin(w http.ResponseWriter, r *http.Request) {
 		"authenticated": true,
 		"user": map[string]string{
 			"id":    "admin-token-user",
-			"email": "admin@bettagate.local",
-			"name":  "BettaGate Admin",
+			"email": "admin@cobweb.local",
+			"name":  "Cobweb Admin",
 			"role":  "admin",
 		},
 	})
@@ -168,7 +168,7 @@ func (h *SSOHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	state := generateRandomState()
 	http.SetCookie(w, &http.Cookie{
-		Name:     "bg_sso_state",
+		Name:     sso.SSOStateCookieName,
 		Value:    state,
 		Path:     "/",
 		HttpOnly: true,
@@ -185,7 +185,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
 
-	stateCookie, err := r.Cookie("bg_sso_state")
+	stateCookie, err := r.Cookie(sso.SSOStateCookieName)
 	if err != nil || stateCookie.Value == "" || stateCookie.Value != state {
 		normalize.WriteError(w, r, http.StatusBadRequest, "invalid_request_error", "invalid or expired CSRF state token", "invalid_state")
 		return
@@ -205,7 +205,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check domain restriction if configured
-	if allowedDomains := os.Getenv("BG_SSO_ALLOWED_DOMAINS"); allowedDomains != "" {
+	if allowedDomains := config.GetEnv("COBWEB_SSO_ALLOWED_DOMAINS", "BG_SSO_ALLOWED_DOMAINS"); allowedDomains != "" {
 		allowed := false
 		for _, domain := range strings.Split(allowedDomains, ",") {
 			domain = strings.TrimSpace(domain)
@@ -234,7 +234,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	sso.SetSessionCookie(w, tokenStr)
 
 	// Redirect to Web Console
-	targetURL := os.Getenv("BG_WEB_URL")
+	targetURL := config.GetEnv("COBWEB_WEB_URL", "BG_WEB_URL")
 	if targetURL == "" {
 		targetURL = "http://localhost:3000"
 	}
@@ -242,13 +242,13 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SSOHandler) Me(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie("bg_session")
-	if err != nil || cookie.Value == "" {
+	sessionToken := sso.SessionCookieValue(r)
+	if sessionToken == "" {
 		normalize.WriteError(w, r, http.StatusUnauthorized, "invalid_request_error", "not logged in", "unauthorized")
 		return
 	}
 
-	claims, err := sso.ValidateJWT(cookie.Value, h.masterSecret)
+	claims, err := sso.ValidateJWT(sessionToken, h.masterSecret)
 	if err != nil {
 		sso.ClearSessionCookie(w)
 		normalize.WriteError(w, r, http.StatusUnauthorized, "invalid_request_error", err.Error(), "unauthorized")
@@ -267,8 +267,8 @@ func (h *SSOHandler) Logout(w http.ResponseWriter, r *http.Request) {
 
 func (h *SSOHandler) mockSSOLogin(w http.ResponseWriter, r *http.Request) {
 	// Dev Mode Mock SSO Login
-	email := "admin@bettagate.io"
-	name := "BettaGate Admin"
+	email := "admin@cobweb.io"
+	name := "Cobweb Admin"
 	var userObjID string
 	if h.userRepo != nil {
 		u, err := h.userRepo.UpsertUser(r.Context(), email, name, "")
@@ -283,7 +283,7 @@ func (h *SSOHandler) mockSSOLogin(w http.ResponseWriter, r *http.Request) {
 	tokenStr, _ := sso.GenerateJWT(userObjID, email, name, "admin", h.masterSecret, 7*24*time.Hour)
 	sso.SetSessionCookie(w, tokenStr)
 
-	targetURL := os.Getenv("BG_WEB_URL")
+	targetURL := config.GetEnv("COBWEB_WEB_URL", "BG_WEB_URL")
 	if targetURL == "" {
 		targetURL = "http://localhost:3000"
 	}

@@ -1,4 +1,5 @@
 'use client';
+import { readPreference, writePreference, STORAGE_NAMES } from './storage';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
@@ -32,7 +33,7 @@ const en = {
   'apikeys.edit': 'Edit',
   'apikeys.editTitle': 'Edit API Key Limits & Bindings',
   'apikeys.runtimeKeyLabel': 'Gateway API Key (used for live test)',
-  'apikeys.runtimeKeyPlaceholder': 'Paste virtual key (sk-betta-live-...)',
+  'apikeys.runtimeKeyPlaceholder': 'Paste virtual key (sk-cobweb-live-...)',
   'audit.title': 'Audit & Compliance',
   'audit.subtitle': 'SOC2 admin change log, sanitized request audit trail, and compliance CSV export',
   'audit.tabAdmin': 'Admin Events',
@@ -109,11 +110,11 @@ const en = {
   'layout.gatewayHealthy': 'Gateway Healthy',
   'layout.gatewayUnreachable': 'Gateway Unreachable',
   // Login
-  'login.title': 'Sign in to BettaGate',
+  'login.title': 'Sign in to Cobweb',
   'login.subtitle': 'Enterprise AI Gateway console',
   'login.sso': 'Continue with SSO',
   'login.mock': 'Continue with mock login (dev)',
-  'login.console': 'BettaGate Console',
+  'login.console': 'Cobweb Console',
   'login.github': 'Continue with GitHub',
   'login.google': 'Continue with Google',
   'login.loading': 'Loading SSO Providers...',
@@ -121,11 +122,11 @@ const en = {
   'login.email': 'Email',
   'login.password': 'Password',
   'login.tokenLabel': 'Admin Access Token',
-  'login.tokenPlaceholder': 'Enter BG_ADMIN_TOKEN',
+  'login.tokenPlaceholder': 'Enter COBWEB_ADMIN_TOKEN',
   'login.tokenSubmit': 'Sign in with Admin Token',
   'login.tokenError': 'Invalid or missing admin access token',
   'login.oidc': 'Continue with Enterprise OIDC',
-  'login.noMethod': 'No authentication method configured. Set OAuth/OIDC credentials or BG_ADMIN_TOKEN.',
+  'login.noMethod': 'No authentication method configured. Set OAuth/OIDC credentials or COBWEB_ADMIN_TOKEN.',
   // Overview
   'overview.title': 'Dashboard Overview',
   'overview.subtitle': 'Real-time infrastructure health, token consumption, and routing telemetry',
@@ -151,7 +152,7 @@ const en = {
   'overview.playground.selectKey': 'Test API Key',
   'overview.playground.selectModel': 'Target Model',
   'overview.playground.promptLabel': 'Prompt Message',
-  'overview.playground.promptPlaceholder': 'Hello, please introduce the core strengths of the BettaGate gateway.',
+  'overview.playground.promptPlaceholder': 'Hello, please introduce the core strengths of the Cobweb gateway.',
   'overview.playground.sending': 'Sending…',
   'overview.playground.run': 'Send Request',
   'overview.playground.outputPlaceholder': '// Click "Send Request" to run a live test...\n// Success or failure response will appear here',
@@ -247,7 +248,7 @@ const en = {
   'apikeys.copied': 'Copied!',
   'apikeys.copyKey': 'Copy Key',
   'apikeys.emptyTitle': 'No API Keys Generated Yet',
-  'apikeys.emptyDesc': 'Generate an API key to allow client applications, developers, or LLM SDKs to authenticate against BettaGate.',
+  'apikeys.emptyDesc': 'Generate an API key to allow client applications, developers, or LLM SDKs to authenticate against Cobweb.',
   'apikeys.generate': 'Generate API Key',
   'apikeys.keyHint': 'Key Hint',
   'apikeys.monthlyBudget': 'Monthly Budget',
@@ -256,7 +257,7 @@ const en = {
   'apikeys.revoke': 'Revoke',
   'apikeys.quickConnect': 'Connect Agent / SDK',
   'apikeys.quickConnectTitle': 'Connect Coding Agent or SDK',
-  'apikeys.quickConnectDesc': 'Use any BettaGate virtual API key to connect Claude Code, Codex CLI, or OpenAI-compatible SDKs.',
+  'apikeys.quickConnectDesc': 'Use any Cobweb virtual API key to connect Claude Code, Codex CLI, or OpenAI-compatible SDKs.',
   'apikeys.gatewayUrl': 'Gateway Data Plane URL',
   'apikeys.sampleModel': 'Target Model',
   'apikeys.copySnippet': 'Copy Snippet',
@@ -334,7 +335,7 @@ const en = {
   'routing.modelId': 'Model ID',
   'routing.priority': 'Priority (1 = highest)',
   'routing.weightTitle': 'Weight (e.g. 100)',
-  'routing.conditionsPlaceholder': 'Conditions JSON (optional), e.g. {"tier":"gold"} — matches X-BettaGate-Tier header',
+  'routing.conditionsPlaceholder': 'Conditions JSON (optional), e.g. {"tier":"gold"} — matches X-Cobweb-Tier header',
   'routing.saving': 'Saving...',
   'routing.save': 'Save Routing Rule',
   'routing.customModel': 'Custom...',
@@ -423,7 +424,7 @@ const en = {
   'usage.exportUserCsv': 'Export User CSV',
   // Prompts
   'prompts.title': 'Prompt Templates',
-  'prompts.subtitle': 'Versioned templates with {{variable}} placeholders. Send X-BettaGate-Prompt-ID to inject.',
+  'prompts.subtitle': 'Versioned templates with {{variable}} placeholders. Send X-Cobweb-Prompt-ID to inject.',
   'prompts.create': 'Create Prompt',
   'prompts.variables': 'Variables (comma separated)',
   'prompts.versions': 'Versions',
@@ -460,7 +461,7 @@ const zh: Record<string, string> = {
   'apikeys.edit': '编辑',
   'apikeys.editTitle': '编辑 API Key 限额与归属',
   'apikeys.runtimeKeyLabel': '网关 API Key（用于真实接口试调）',
-  'apikeys.runtimeKeyPlaceholder': '粘贴虚拟密钥 (sk-betta-live-...)',
+  'apikeys.runtimeKeyPlaceholder': '粘贴虚拟密钥 (sk-cobweb-live-...)',
   'audit.title': '审计与合规',
   'audit.subtitle': 'SOC2 管理员变更追踪、脱敏请求审计明细与合规 CSV 导出',
   'audit.tabAdmin': '管理操作审计',
@@ -537,11 +538,11 @@ const zh: Record<string, string> = {
   'layout.gatewayHealthy': '网关健康',
   'layout.gatewayUnreachable': '网关不可达',
   // Login
-  'login.title': '登录 BettaGate',
+  'login.title': '登录 Cobweb',
   'login.subtitle': '企业 AI 网关控制台',
   'login.sso': '使用 SSO 登录',
   'login.mock': '使用 mock 登录（开发）',
-  'login.console': 'BettaGate 控制台',
+  'login.console': 'Cobweb 控制台',
   'login.github': '使用 GitHub 继续',
   'login.google': '使用 Google 继续',
   'login.loading': '加载 SSO Provider...',
@@ -549,11 +550,11 @@ const zh: Record<string, string> = {
   'login.email': '邮箱',
   'login.password': '密码',
   'login.tokenLabel': '管理员访问令牌',
-  'login.tokenPlaceholder': '输入 BG_ADMIN_TOKEN',
+  'login.tokenPlaceholder': '输入 COBWEB_ADMIN_TOKEN',
   'login.tokenSubmit': '使用管理员令牌登录',
   'login.tokenError': '管理员访问令牌无效或为空',
   'login.oidc': '使用企业 OIDC 登录',
-  'login.noMethod': '未配置认证方式。请配置 OAuth/OIDC 或设置 BG_ADMIN_TOKEN。',
+  'login.noMethod': '未配置认证方式。请配置 OAuth/OIDC 或设置 COBWEB_ADMIN_TOKEN。',
   // Overview
   'overview.title': '总览',
   'overview.subtitle': '基础设施健康、Token 消耗与路由遥测',
@@ -579,7 +580,7 @@ const zh: Record<string, string> = {
   'overview.playground.selectKey': '选择测试 API Key',
   'overview.playground.selectModel': '测试目标模型 (Model)',
   'overview.playground.promptLabel': 'Prompt 消息内容',
-  'overview.playground.promptPlaceholder': '你好，请介绍一下 BettaGate 网关的核心优势。',
+  'overview.playground.promptPlaceholder': '你好，请介绍一下 Cobweb 网关的核心优势。',
   'overview.playground.sending': '请求中 (Sending...)',
   'overview.playground.run': '运行测试调用 (Send Request)',
   'overview.playground.outputPlaceholder': '// 点击左侧“运行测试调用”开始测试...\n// 成功或失败响应结果将在此处实时显示',
@@ -675,7 +676,7 @@ const zh: Record<string, string> = {
   'apikeys.copied': '已复制！',
   'apikeys.copyKey': '复制密钥',
   'apikeys.emptyTitle': '尚未生成 API Key',
-  'apikeys.emptyDesc': '生成 API Key，让客户端应用、开发者或 LLM SDK 通过 BettaGate 鉴权。',
+  'apikeys.emptyDesc': '生成 API Key，让客户端应用、开发者或 LLM SDK 通过 Cobweb 鉴权。',
   'apikeys.generate': '生成 API Key',
   'apikeys.keyHint': '密钥提示',
   'apikeys.monthlyBudget': '月度预算',
@@ -684,7 +685,7 @@ const zh: Record<string, string> = {
   'apikeys.revoke': '吊销',
   'apikeys.quickConnect': '接入 Agent / SDK',
   'apikeys.quickConnectTitle': '一键接入 Coding Agent 或 SDK',
-  'apikeys.quickConnectDesc': '使用任意 BettaGate 虚拟 API Key 直接接入 Claude Code、Codex CLI 或 OpenAI 兼容 SDK。',
+  'apikeys.quickConnectDesc': '使用任意 Cobweb 虚拟 API Key 直接接入 Claude Code、Codex CLI 或 OpenAI 兼容 SDK。',
   'apikeys.gatewayUrl': '网关数据面地址',
   'apikeys.sampleModel': '目标模型',
   'apikeys.copySnippet': '复制配置片段',
@@ -762,7 +763,7 @@ const zh: Record<string, string> = {
   'routing.modelId': 'Model ID',
   'routing.priority': '优先级（1 为最高）',
   'routing.weightTitle': '权重（如 100）',
-  'routing.conditionsPlaceholder': '条件 JSON（可选），例如 {"tier":"gold"} — 匹配 X-BettaGate-Tier 请求头',
+  'routing.conditionsPlaceholder': '条件 JSON（可选），例如 {"tier":"gold"} — 匹配 X-Cobweb-Tier 请求头',
   'routing.saving': '保存中...',
   'routing.save': '保存路由规则',
   'routing.customModel': '自定义...',
@@ -851,7 +852,7 @@ const zh: Record<string, string> = {
   'usage.exportUserCsv': '导出员工报表 CSV',
   // Prompts
   'prompts.title': '提示词模板',
-  'prompts.subtitle': '带 {{variable}} 占位符的版本化模板。发送 X-BettaGate-Prompt-ID 头注入。',
+  'prompts.subtitle': '带 {{variable}} 占位符的版本化模板。发送 X-Cobweb-Prompt-ID 头注入。',
   'prompts.create': '创建提示词',
   'prompts.variables': '变量（逗号分隔）',
   'prompts.versions': '版本',
@@ -880,7 +881,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let detected: Lang = 'en';
     try {
-      const saved = localStorage.getItem('bettagate_lang') as Lang | null;
+      const saved = readPreference('local', STORAGE_NAMES.lang) as Lang | null;
       if (saved === 'en' || saved === 'zh') {
         setLangState(saved);
         return;
@@ -894,9 +895,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = (l: Lang) => {
     setLangState(l);
-    try {
-      localStorage.setItem('bettagate_lang', l);
-    } catch {}
+    writePreference('local', STORAGE_NAMES.lang, l);
   };
 
   const t = (key: string) => dictionaries[lang][key] ?? en[key] ?? key;

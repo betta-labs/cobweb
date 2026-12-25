@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	domainWebhook "github.com/betta-labs/bettagate/internal/domain/webhook"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
-	"github.com/betta-labs/bettagate/internal/webhook"
+	domainWebhook "github.com/betta-labs/cobweb/internal/domain/webhook"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/webhook"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -88,6 +88,9 @@ func (h *WebhookHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if h.repo != nil {
 		_ = h.repo.Delete(r.Context(), id)
 	}
+	if h.dispatcher != nil {
+		h.dispatcher.UnregisterEndpoint(id)
+	}
 
 	normalize.WriteJSON(w, http.StatusOK, map[string]any{"status": "deleted"})
 }
@@ -114,16 +117,21 @@ func (h *WebhookHandler) Test(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.dispatcher != nil {
-		h.dispatcher.RegisterEndpoint(testEndpoint)
-		h.dispatcher.Dispatch(&domainWebhook.WebhookEvent{
+		evt := &domainWebhook.WebhookEvent{
 			EventID:   "evt-test-12345",
 			EventType: "circuit_breaker.tripped",
 			Timestamp: time.Now().UTC(),
 			Data: map[string]any{
-				"message":     "Test Webhook Event from BettaGate Control Plane",
+				"message":     "Test Webhook Event from Cobweb Control Plane",
 				"provider_id": "test-provider",
 			},
-		})
+		}
+		if asyncD, ok := h.dispatcher.(*webhook.AsyncDispatcher); ok {
+			asyncD.DeliverOnce(testEndpoint, evt)
+		} else {
+			h.dispatcher.RegisterEndpoint(testEndpoint)
+			h.dispatcher.Dispatch(evt)
+		}
 	}
 
 	normalize.WriteJSON(w, http.StatusOK, map[string]any{"status": "test_event_dispatched", "url": req.URL})

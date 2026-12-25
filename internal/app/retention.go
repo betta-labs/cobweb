@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/observability/logger"
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 // startRetentionJob periodically prunes usage events and admin audit events
-// older than the configured retention window (BG_RETENTION_DAYS, 0 = disabled).
+// older than the configured retention window (COBWEB_RETENTION_DAYS, 0 = disabled).
 func startRetentionJob(ctx context.Context, usageRepo *repoPostgres.UsageRepository, auditRepo *repoPostgres.AdminEventRepository, days int, log *logger.Logger) {
 	if days <= 0 || (usageRepo == nil && auditRepo == nil) {
 		return

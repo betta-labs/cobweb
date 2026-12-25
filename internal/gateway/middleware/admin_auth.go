@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/auth/sso"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/auth/sso"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 const (
@@ -34,7 +34,7 @@ type OrgMembershipLookup func(ctx context.Context, userID string) ([]OrgMembersh
 // AdminAuthConfig configures the control-plane admin auth middleware.
 type AdminAuthConfig struct {
 	MasterSecret string // SSO JWT signing secret (cfg.Security.MasterSecret)
-	AdminToken   string // Optional system access token (BG_ADMIN_TOKEN) for API automation
+	AdminToken   string // Optional system access token (COBWEB_ADMIN_TOKEN) for API automation
 	DevBypass    bool   // When true (dev only), allow unauthenticated access
 	OrgLookup    OrgMembershipLookup
 }
@@ -73,9 +73,10 @@ func AdminAuthMiddleware(cfg AdminAuthConfig) func(http.Handler) http.Handler {
 				}
 			}
 
-			// 2. SSO session cookie (web dashboard).
-			if cookie, err := r.Cookie("bg_session"); err == nil && cookie.Value != "" {
-				if claims, err := sso.ValidateJWT(cookie.Value, cfg.MasterSecret); err == nil {
+			// 2. SSO session cookie (web dashboard). Accepts both the current
+			// cookie name and the pre-rename bg_session name.
+			if token := sso.SessionCookieValue(r); token != "" {
+				if claims, err := sso.ValidateJWT(token, cfg.MasterSecret); err == nil {
 					role := claims.Role
 					if role == "" {
 						role = "user"
@@ -108,7 +109,7 @@ func AdminAuthMiddleware(cfg AdminAuthConfig) func(http.Handler) http.Handler {
 			}
 
 			normalize.WriteError(w, r, http.StatusUnauthorized, "auth_error",
-				"authentication required: provide a valid bg_session cookie or Authorization: Bearer <BG_ADMIN_TOKEN>",
+				"authentication required: provide a valid bg_session cookie or Authorization: Bearer <COBWEB_ADMIN_TOKEN>",
 				"unauthorized")
 		})
 	}

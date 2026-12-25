@@ -75,6 +75,16 @@ func (hp *HealthProber) RegisterProvider(id, baseURL string) {
 	hp.providers[id] = baseURL
 }
 
+// UnregisterProvider removes an upstream provider from active health probing.
+func (hp *HealthProber) UnregisterProvider(id string) {
+	if id == "" {
+		return
+	}
+	hp.mu.Lock()
+	defer hp.mu.Unlock()
+	delete(hp.providers, id)
+}
+
 // Start launches the background health probing ticker loop.
 func (hp *HealthProber) Start(ctx context.Context) {
 	ticker := time.NewTicker(hp.interval)

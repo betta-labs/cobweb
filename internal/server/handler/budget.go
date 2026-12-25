@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainBudget "github.com/betta-labs/bettagate/internal/domain/budget"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainBudget "github.com/betta-labs/cobweb/internal/domain/budget"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 type BudgetHandler struct {

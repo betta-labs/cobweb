@@ -1,8 +1,8 @@
-# BettaGate Architecture & System Design
+# Cobweb Architecture & System Design
 
 ## 1. System Overview
 
-BettaGate follows a **Modular Monolith** pattern, isolating concerns between the Data Plane (Gateway Proxy on `:8080`) and Control Plane (Admin REST Server on `:8081` + Next.js Web Console on `:3000`).
+Cobweb follows a **Modular Monolith** pattern, isolating concerns between the Data Plane (Gateway Proxy on `:8080`) and Control Plane (Admin REST Server on `:8081` + Next.js Web Console on `:3000`).
 
 ```text
                   ┌──────────────────────────────────────┐
@@ -11,7 +11,7 @@ BettaGate follows a **Modular Monolith** pattern, isolating concerns between the
                   └──────────────────┬───────────────────┘
                                      │ :8081 Admin REST API
                   ┌──────────────────▼───────────────────┐
-                  │        BettaGate Gateway Core        │
+                  │        Cobweb Gateway Core        │
                   │   Unified Plugin Pipeline · Routing  │
                   │   Governance · PII · Telemetry (Go)  │
                   └─────────┬──────────────────┬─────────┘
@@ -55,7 +55,7 @@ All gateway endpoints (`/v1/chat/completions`, `/v1/embeddings`, `/v1/rerank`, `
 
 ## 3. Dynamic Model Catalog & Protocol Accounting
 
-- **Catalog Separation (`internal/provider/catalog.go`)**: Model metadata and pricing are decoupled from compiled provider adapters via `CatalogManager`, supporting runtime JSON overrides (`BG_MODEL_CATALOG_PATH`), DB `model_prices` overrides, and live upstream discovery (`ModelDiscoveryProvider.ListModels` / `GET /api/v1/providers/{id}/models/discover`).
+- **Catalog Separation (`internal/provider/catalog.go`)**: Model metadata and pricing are decoupled from compiled provider adapters via `CatalogManager`, supporting runtime JSON overrides (`COBWEB_MODEL_CATALOG_PATH`), DB `model_prices` overrides, and live upstream discovery (`ModelDiscoveryProvider.ListModels` / `GET /api/v1/providers/{id}/models/discover`).
 - **Modern Token Usage (`provider.Usage`)**: Tracks `PromptTokens`, `CompletionTokens`, `TotalTokens`, plus `CachedInputTokens`, `CacheCreationTokens`, and `ReasoningTokens` (including non-buffering SSE usage extraction for `/v1/messages` & `/v1/responses`).
 - **Capability Sacred**: Failover targets are strictly same-model or explicitly configured compatible targets; silent downgrades are forbidden.
 

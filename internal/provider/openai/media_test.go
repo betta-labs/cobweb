@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestImageGeneration_Contract(t *testing.T) {

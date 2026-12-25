@@ -1,4 +1,4 @@
-# BettaGate 设计系统 · "Paper & Ink"
+# Cobweb 设计系统 · "Paper & Ink"
 
 面向运维/平台工程用户的密度优先控制台设计规范。
 

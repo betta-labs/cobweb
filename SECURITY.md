@@ -1,6 +1,6 @@
 # Security Policy
 
-BettaGate takes security seriously. As an enterprise AI Gateway proxying credentials, routing model traffic, and enforcing security guardrails, we appreciate your efforts to responsibly disclose security vulnerabilities.
+Cobweb takes security seriously. As an enterprise AI Gateway proxying credentials, routing model traffic, and enforcing security guardrails, we appreciate your efforts to responsibly disclose security vulnerabilities.
 
 ---
 
@@ -19,9 +19,9 @@ Only the latest release on the `main` branch receives active security updates an
 
 **Please do NOT report security vulnerabilities through public GitHub issues.**
 
-If you discover a security vulnerability in BettaGate (such as API key leakage, AES credential decryption bypass, authentication bypass, or PII deanonymization vulnerabilities), please report it privately:
+If you discover a security vulnerability in Cobweb (such as API key leakage, AES credential decryption bypass, authentication bypass, or PII deanonymization vulnerabilities), please report it privately:
 
-1. **Email**: Send details to `security@bettagate.com` (or create a private Security Advisory on GitHub).
+1. **Email**: Send details to `security@cobweb.com` (or create a private Security Advisory on GitHub).
 2. **Details to include**:
    - Type of issue (e.g. credential leakage, auth bypass, injection risk)
    - Step-by-step instructions to reproduce the vulnerability
@@ -37,4 +37,4 @@ If you discover a security vulnerability in BettaGate (such as API key leakage, 
 - **Fix & Patch**: We will prepare a security patch and release it promptly.
 - **Credit**: We will publicly acknowledge your responsible disclosure in the security release notes (unless you prefer to remain anonymous).
 
-Thank you for helping keep BettaGate and enterprise AI infrastructure safe!
+Thank you for helping keep Cobweb and enterprise AI infrastructure safe!

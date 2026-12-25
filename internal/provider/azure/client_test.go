@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestChat_EndpointAndAuthContract(t *testing.T) {

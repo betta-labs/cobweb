@@ -15,12 +15,12 @@ var (
 	ErrAPIKeyEmpty         = errors.New("auth: API key cannot be empty")
 )
 
-const DefaultKeyPrefix = "sk-betta-live"
+const DefaultKeyPrefix = "sk-cobweb-live"
 
 // GenerateAPIKey creates a new cryptographically secure API Key with specified prefix, returning:
-// 1. rawKey: Full API key to display ONCE to user (e.g. sk-betta-live-8f92a1...)
+// 1. rawKey: Full API key to display ONCE to user (e.g. sk-cobweb-live-8f92a1...)
 // 2. keyHash: SHA-256 hash string for database storage
-// 3. maskedKey: Redacted mask for UI display (e.g. sk-betta-live-****-8f92)
+// 3. maskedKey: Redacted mask for UI display (e.g. sk-cobweb-live-****-8f92)
 func GenerateAPIKey(prefix string) (rawKey, keyHash, maskedKey string, err error) {
 	if prefix == "" {
 		prefix = DefaultKeyPrefix

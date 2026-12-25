@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/redisclient"
+	"github.com/betta-labs/cobweb/internal/redisclient"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -47,7 +47,7 @@ func NewSpendTracker(client *redisclient.Client, ttl time.Duration) *SpendTracke
 }
 
 func spendKey(month, scope, id string) string {
-	return fmt.Sprintf("bettagate:spend:%s:%s:%s", month, scope, id)
+	return fmt.Sprintf("cobweb:spend:%s:%s:%s", month, scope, id)
 }
 
 // GetSpend returns the current month's spend for (scope, id), checking L1 ->

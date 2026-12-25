@@ -35,7 +35,7 @@ func (l MetricLabels) String() string {
 	return sb.String()
 }
 
-// Metrics Engine for BettaGate Enterprise Gateway
+// Metrics Engine for Cobweb Enterprise Gateway
 type Metrics struct {
 	mu sync.RWMutex
 
@@ -46,6 +46,7 @@ type Metrics struct {
 	costTotal            *CounterVector
 	cacheHits            *CounterVector
 	cacheMisses          *CounterVector
+	usageEventsDropped   *CounterVector
 
 	// Gauges
 	activeRequests *GaugeVector
@@ -179,6 +180,7 @@ func NewMetrics() *Metrics {
 		costTotal:            newCounterVector(),
 		cacheHits:            newCounterVector(),
 		cacheMisses:          newCounterVector(),
+		usageEventsDropped:   newCounterVector(),
 		activeRequests:       newGaugeVector(),
 		circuitState:         newGaugeVector(),
 		requestDurationMs:    newHistogramVector(buckets),
@@ -265,6 +267,14 @@ func (m *Metrics) RecordCacheMiss(model string) {
 	m.cacheMisses.Add(MetricLabels{"model": model}, 1)
 }
 
+// RecordUsageDropped increments when an async usage event is dropped due to backpressure.
+func (m *Metrics) RecordUsageDropped(status string) {
+	if status == "" {
+		status = "unknown"
+	}
+	m.usageEventsDropped.Add(MetricLabels{"status": status}, 1)
+}
+
 // IncActiveRequests increments currently in-flight requests.
 func (m *Metrics) IncActiveRequests(provider, model string) {
 	m.activeRequests.Inc(MetricLabels{
@@ -294,7 +304,7 @@ func (m *Metrics) RenderPrometheusText() string {
 	now := time.Now().UnixNano() / int64(time.Millisecond)
 
 	// HELP and TYPE definitions
-	sb.WriteString("# HELP gateway_requests_total Total number of proxy requests handled by BettaGate.\n")
+	sb.WriteString("# HELP gateway_requests_total Total number of proxy requests handled by Cobweb.\n")
 	sb.WriteString("# TYPE gateway_requests_total counter\n")
 	m.requestsTotal.mu.RLock()
 	for labelsStr, counter := range m.requestsTotal.values {
@@ -341,6 +351,14 @@ func (m *Metrics) RenderPrometheusText() string {
 		sb.WriteString(fmt.Sprintf("gateway_cache_misses_total%s %d %d\n", labelsStr, counter.Load(), now))
 	}
 	m.cacheMisses.mu.RUnlock()
+
+	sb.WriteString("# HELP gateway_usage_events_dropped_total Usage events dropped due to async worker saturation.\n")
+	sb.WriteString("# TYPE gateway_usage_events_dropped_total counter\n")
+	m.usageEventsDropped.mu.RLock()
+	for labelsStr, counter := range m.usageEventsDropped.values {
+		sb.WriteString(fmt.Sprintf("gateway_usage_events_dropped_total%s %d %d\n", labelsStr, counter.Load(), now))
+	}
+	m.usageEventsDropped.mu.RUnlock()
 
 	sb.WriteString("# HELP gateway_active_requests Currently active in-flight requests.\n")
 	sb.WriteString("# TYPE gateway_active_requests gauge\n")

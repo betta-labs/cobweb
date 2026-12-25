@@ -6,11 +6,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/anthropic"
-	"github.com/betta-labs/bettagate/internal/provider/deepseek"
-	"github.com/betta-labs/bettagate/internal/provider/gemini"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/anthropic"
+	"github.com/betta-labs/cobweb/internal/provider/deepseek"
+	"github.com/betta-labs/cobweb/internal/provider/gemini"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
 )
 
 // TestOpenAIContract_NonStreamingAndStreaming verifies OpenAI API wire format parsing.

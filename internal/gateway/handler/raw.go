@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/headers"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 // RawHandler proxies native protocol endpoints (Anthropic /v1/messages,
@@ -44,7 +45,7 @@ func (h *RawHandler) proxy(w http.ResponseWriter, r *http.Request, kind, upstrea
 	}
 
 	pCtx := mediaPipelineContext(r)
-	forceTranslate := strings.EqualFold(strings.TrimSpace(r.Header.Get("X-BettaGate-Protocol-Mode")), "translate")
+	forceTranslate := strings.EqualFold(strings.TrimSpace(headers.Get(r, headers.SuffixProtocolMode)), "translate")
 	switch kind {
 	case "anthropic_messages":
 		if forceTranslate || !h.Pipeline.SupportsRawTarget(r.Context(), pCtx, meta.Model, kind) {
@@ -58,29 +59,29 @@ func (h *RawHandler) proxy(w http.ResponseWriter, r *http.Request, kind, upstrea
 		}
 	}
 
-	var call pipeline.RawCall
+	var call pipeline.RawPayloadCall
 	switch kind {
 	case "anthropic_messages", "anthropic_count_tokens":
-		call = func(prov provider.Provider, upstreamModel string) (*provider.RawResponse, error) {
+		call = func(prov provider.Provider, upstreamModel string, sanitizedBody []byte) (*provider.RawResponse, error) {
 			mp, ok := prov.(provider.RawMessagesProvider)
 			if !ok {
 				return nil, normalize.NewGatewayError(http.StatusBadRequest, "invalid_request_error", "unsupported_model",
 					"resolved provider does not support the Anthropic Messages API", nil)
 			}
-			return mp.RawMessages(r.Context(), &provider.RawRequest{Model: meta.Model, UpstreamModel: upstreamModel, Body: body}, upstreamPath)
+			return mp.RawMessages(r.Context(), &provider.RawRequest{Model: meta.Model, UpstreamModel: upstreamModel, Body: sanitizedBody}, upstreamPath)
 		}
 	default:
-		call = func(prov provider.Provider, upstreamModel string) (*provider.RawResponse, error) {
+		call = func(prov provider.Provider, upstreamModel string, sanitizedBody []byte) (*provider.RawResponse, error) {
 			rp, ok := prov.(provider.RawResponsesProvider)
 			if !ok {
 				return nil, normalize.NewGatewayError(http.StatusBadRequest, "invalid_request_error", "unsupported_model",
 					"resolved provider does not support the OpenAI Responses API", nil)
 			}
-			return rp.RawResponses(r.Context(), &provider.RawRequest{Model: meta.Model, UpstreamModel: upstreamModel, Body: body})
+			return rp.RawResponses(r.Context(), &provider.RawRequest{Model: meta.Model, UpstreamModel: upstreamModel, Body: sanitizedBody})
 		}
 	}
 
-	resp, err := h.Pipeline.ExecuteRaw(r.Context(), mediaPipelineContext(r), meta.Model, kind, call)
+	resp, err := h.Pipeline.ExecuteRawWithPayload(r.Context(), pCtx, meta.Model, kind, body, call)
 	if err != nil {
 		normalize.WriteGatewayError(w, r, err)
 		return

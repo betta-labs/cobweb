@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/redisclient"
+	"github.com/betta-labs/cobweb/internal/redisclient"
 )
 
 func TestSpendTracker_L1CacheAndIncrement(t *testing.T) {

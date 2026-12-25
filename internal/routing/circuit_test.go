@@ -134,3 +134,23 @@ func TestCircuitBreaker_SharedStateAcrossInstances(t *testing.T) {
 		t.Errorf("expected a fresh breaker to observe shared open state")
 	}
 }
+
+func TestCircuitBreakerRegistry_OnStateChangeCallback(t *testing.T) {
+	reg := NewCircuitBreakerRegistry(2, time.Minute)
+	var transitions []string
+	reg.SetOnStateChange(func(providerID string, from, to CircuitState) {
+		transitions = append(transitions, providerID+":"+from.String()+"->"+to.String())
+	})
+
+	cb := reg.Get("prov-cb")
+	cb.RecordFailure(http.StatusBadGateway)
+	cb.RecordFailure(http.StatusBadGateway)
+	cb.RecordSuccess()
+
+	if len(transitions) != 2 {
+		t.Fatalf("expected 2 state transitions, got %v", transitions)
+	}
+	if transitions[0] != "prov-cb:closed->open" || transitions[1] != "prov-cb:open->closed" {
+		t.Fatalf("unexpected transitions: %v", transitions)
+	}
+}

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/domain/routing"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/domain/routing"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
 )
 
 // ModelAlias is the OpenAI-compatible /v1/models list entry for a client-facing
@@ -46,7 +46,7 @@ func (r *MemoryResolver) ListMatchModels(orgID string) []ModelAlias {
 				ID:      alias,
 				Object:  "model",
 				Created: time.Now().Unix(),
-				OwnedBy: "bettagate",
+				OwnedBy: "cobweb",
 			})
 		}
 	}

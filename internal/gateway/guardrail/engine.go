@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"sync"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
 )
 
 var defaultJailbreakRegexes = []*regexp.Regexp{

@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
-	"github.com/betta-labs/bettagate/internal/routing"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
+	"github.com/betta-labs/cobweb/internal/routing"
 	"github.com/go-chi/chi/v5"
 )
 

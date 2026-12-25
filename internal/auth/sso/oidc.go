@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 const (

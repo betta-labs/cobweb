@@ -11,18 +11,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/cache"
-	"github.com/betta-labs/bettagate/internal/domain/apikey"
-	domainPrompt "github.com/betta-labs/bettagate/internal/domain/prompt"
-	"github.com/betta-labs/bettagate/internal/domain/usage"
-	"github.com/betta-labs/bettagate/internal/gateway/guardrail"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/gateway/plugin"
-	"github.com/betta-labs/bettagate/internal/observability"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/routing"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/cache"
+	"github.com/betta-labs/cobweb/internal/domain/apikey"
+	domainPrompt "github.com/betta-labs/cobweb/internal/domain/prompt"
+	"github.com/betta-labs/cobweb/internal/domain/usage"
+	"github.com/betta-labs/cobweb/internal/gateway/guardrail"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/plugin"
+	"github.com/betta-labs/cobweb/internal/observability"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/routing"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
 type ProviderLookupFunc func(providerID string) (provider.Provider, error)
@@ -32,6 +32,9 @@ type ProviderLookupFunc func(providerID string) (provider.Provider, error)
 // EstimatedCost unset (usage is still recorded, cost is simply unknown).
 type PriceLookupFunc func(ctx context.Context, orgID, modelID string) (inputPrice, outputPrice float64, ok bool)
 
+// FullPriceLookupFunc resolves standard plus prompt-cache token prices per 1M tokens.
+type FullPriceLookupFunc func(ctx context.Context, orgID, modelID string) (inputPrice, outputPrice float64, cacheReadPrice, cacheCreatePrice *float64, ok bool)
+
 type DataPipeline struct {
 	piiEngine            pii.Engine
 	guardEngine          guardrail.Engine
@@ -39,6 +42,7 @@ type DataPipeline struct {
 	resolver             routing.Resolver
 	providerLookup       ProviderLookupFunc
 	priceLookup          PriceLookupFunc
+	fullPriceLookup      FullPriceLookupFunc
 	metrics              *observability.Metrics
 	usageChan            chan *usage.UsageEvent
 	breakers             *routing.CircuitBreakerRegistry
@@ -47,6 +51,8 @@ type DataPipeline struct {
 	exactTTL             time.Duration
 	healthStore          routing.HealthStateStore
 	promptResolver       func(ctx context.Context, promptID string) (*domainPrompt.Prompt, error)
+	onSpend              func(ctx context.Context, evt *usage.UsageEvent)
+	onPolicyBlock        func(pCtx *PipelineContext, model, code, detail string)
 	wrrSelector          *routing.SmoothWeightedSelector
 	canarySelector       *routing.CanaryWeightedSelector
 	prioritySelector     *routing.PrioritySelector
@@ -150,7 +156,7 @@ func cloneMessages(msgs []provider.ChatMessage) []provider.ChatMessage {
 }
 
 // summarizeMessages extracts a compact anonymized text view for payload audit
-// when BG_AUDIT_PAYLOAD is active. It runs strictly on post-PII messages.
+// when COBWEB_AUDIT_PAYLOAD is active. It runs strictly on post-PII messages.
 func summarizeMessages(msgs []provider.ChatMessage) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role == "user" && msgs[i].Content != "" {
@@ -166,14 +172,44 @@ func summarizeMessages(msgs []provider.ChatMessage) string {
 // estimateCost computes a usage cost estimate for a model, returning nil when
 // no price lookup is configured or the model has no registered prices.
 func (p *DataPipeline) estimateCost(ctx context.Context, orgID, modelID string, promptTokens, completionTokens int, ratio float64) *float64 {
-	if p.priceLookup == nil || modelID == "" {
+	return p.estimateCostWithCache(ctx, orgID, modelID, promptTokens, 0, 0, completionTokens, ratio)
+}
+
+func (p *DataPipeline) estimateCostWithCache(
+	ctx context.Context,
+	orgID, modelID string,
+	promptTokens, cacheReadTokens, cacheCreateTokens, completionTokens int,
+	ratio float64,
+) *float64 {
+	if modelID == "" {
+		return nil
+	}
+	if p.fullPriceLookup != nil {
+		inp, out, cr, cc, ok := p.fullPriceLookup(ctx, orgID, modelID)
+		if !ok {
+			return nil
+		}
+		var cost float64
+		if cacheReadTokens > 0 || cacheCreateTokens > 0 {
+			cost = usage.CalculateCostWithCache(promptTokens, cacheReadTokens, cacheCreateTokens, completionTokens, inp, out, cr, cc, ratio)
+		} else {
+			cost = usage.CalculateCostWithRatio(promptTokens, completionTokens, inp, out, ratio)
+		}
+		return &cost
+	}
+	if p.priceLookup == nil {
 		return nil
 	}
 	inputPrice, outputPrice, ok := p.priceLookup(ctx, orgID, modelID)
 	if !ok {
 		return nil
 	}
-	cost := usage.CalculateCostWithRatio(promptTokens, completionTokens, inputPrice, outputPrice, ratio)
+	var cost float64
+	if cacheReadTokens > 0 || cacheCreateTokens > 0 {
+		cost = usage.CalculateCostWithCache(promptTokens, cacheReadTokens, cacheCreateTokens, completionTokens, inputPrice, outputPrice, nil, nil, ratio)
+	} else {
+		cost = usage.CalculateCostWithRatio(promptTokens, completionTokens, inputPrice, outputPrice, ratio)
+	}
 	return &cost
 }
 
@@ -254,9 +290,25 @@ func (p *DataPipeline) SetHealthStore(store routing.HealthStateStore) {
 }
 
 // SetPromptResolver enables prompt template injection via the
-// X-BettaGate-Prompt-ID header (rendered with X-BettaGate-Prompt-Variables).
+// X-Cobweb-Prompt-ID header (rendered with X-Cobweb-Prompt-Variables).
 func (p *DataPipeline) SetPromptResolver(resolver func(ctx context.Context, promptID string) (*domainPrompt.Prompt, error)) {
 	p.promptResolver = resolver
+}
+
+// SetFullPriceLookup registers a price resolver returning standard plus cache token prices.
+func (p *DataPipeline) SetFullPriceLookup(fn FullPriceLookupFunc) {
+	p.fullPriceLookup = fn
+}
+
+// SetSpendHook registers an immediate callback invoked when usage cost is recorded
+// so distributed spend trackers update without waiting behind async DB persistence.
+func (p *DataPipeline) SetSpendHook(fn func(ctx context.Context, evt *usage.UsageEvent)) {
+	p.onSpend = fn
+}
+
+// SetPolicyBlockHook registers a callback invoked when guardrail or PII rules block a request.
+func (p *DataPipeline) SetPolicyBlockHook(fn func(pCtx *PipelineContext, model, code, detail string)) {
+	p.onPolicyBlock = fn
 }
 
 // cacheModelKey scopes cached responses to (organization, client model) so
@@ -356,7 +408,7 @@ type PipelineContext struct {
 	// Headers carries selected request headers (lowercased, e.g. x-betta-pii-action).
 	Headers map[string]string
 	// Metadata carries request attributes (e.g. tier/canary from
-	// X-BettaGate-* headers) used by conditional routing.
+	// X-Cobweb-* headers) used by conditional routing.
 	Metadata map[string]string
 }
 
@@ -652,23 +704,26 @@ func (p *DataPipeline) ExecuteChat(
 					}
 				}
 				p.emitUsageEvent(&usage.UsageEvent{
-					RequestID:      pCtx.RequestID,
-					OrgID:          pCtx.OrgID,
-					APIKeyID:       pCtx.APIKeyID,
-					AppID:          pCtx.AppID,
-					UserID:         pCtx.UserID,
-					ProviderID:     &target.ProviderID,
-					ModelID:        &target.ModelID,
-					InputTokens:    resp.Usage.PromptTokens,
-					OutputTokens:   resp.Usage.CompletionTokens,
-					TotalTokens:    resp.Usage.TotalTokens,
-					UsageAvailable: true,
-					EstimatedCost:  p.estimateCost(ctx, pCtx.OrgID, target.ModelID, resp.Usage.PromptTokens, resp.Usage.CompletionTokens, 1.0),
-					LatencyMs:      &latencyMs,
-					Status:         "success",
-					Currency:       "USD",
-					Metadata:       evtMeta,
-					CreatedAt:      time.Now(),
+					RequestID:           pCtx.RequestID,
+					OrgID:               pCtx.OrgID,
+					APIKeyID:            pCtx.APIKeyID,
+					AppID:               pCtx.AppID,
+					ProjectID:           pCtx.ProjectID,
+					UserID:              pCtx.UserID,
+					ProviderID:          &target.ProviderID,
+					ModelID:             &target.ModelID,
+					InputTokens:         resp.Usage.PromptTokens,
+					OutputTokens:        resp.Usage.CompletionTokens,
+					TotalTokens:         resp.Usage.TotalTokens,
+					CachedInputTokens:   resp.Usage.CachedInputTokens,
+					CacheCreationTokens: resp.Usage.CacheCreationTokens,
+					UsageAvailable:      true,
+					EstimatedCost:       p.estimateCostWithCache(ctx, pCtx.OrgID, target.ModelID, resp.Usage.PromptTokens, resp.Usage.CachedInputTokens, resp.Usage.CacheCreationTokens, resp.Usage.CompletionTokens, 1.0),
+					LatencyMs:           &latencyMs,
+					Status:              "success",
+					Currency:            "USD",
+					Metadata:            evtMeta,
+					CreatedAt:           time.Now(),
 				})
 
 				return resp, nil
@@ -952,23 +1007,26 @@ func (p *DataPipeline) ExecuteChatStream(
 			p.metrics.AddTokens(activeProv.Name(), req.Model, "completion", uint64(finalUsage.CompletionTokens))
 			gwMiddleware.RecordTokens(ctx, finalUsage.TotalTokens)
 			p.emitUsageEvent(&usage.UsageEvent{
-				RequestID:      pCtx.RequestID,
-				OrgID:          pCtx.OrgID,
-				APIKeyID:       pCtx.APIKeyID,
-				AppID:          pCtx.AppID,
-				UserID:         pCtx.UserID,
-				ProviderID:     &activeTarget.ProviderID,
-				ModelID:        &activeTarget.ModelID,
-				InputTokens:    finalUsage.PromptTokens,
-				OutputTokens:   finalUsage.CompletionTokens,
-				TotalTokens:    finalUsage.TotalTokens,
-				UsageAvailable: true,
-				EstimatedCost:  p.estimateCost(ctx, pCtx.OrgID, activeTarget.ModelID, finalUsage.PromptTokens, finalUsage.CompletionTokens, 1.0),
-				LatencyMs:      &latencyMs,
-				Status:         "success",
-				Currency:       "USD",
-				Metadata:       evtMeta,
-				CreatedAt:      time.Now(),
+				RequestID:           pCtx.RequestID,
+				OrgID:               pCtx.OrgID,
+				APIKeyID:            pCtx.APIKeyID,
+				AppID:               pCtx.AppID,
+				ProjectID:           pCtx.ProjectID,
+				UserID:              pCtx.UserID,
+				ProviderID:          &activeTarget.ProviderID,
+				ModelID:             &activeTarget.ModelID,
+				InputTokens:         finalUsage.PromptTokens,
+				OutputTokens:        finalUsage.CompletionTokens,
+				TotalTokens:         finalUsage.TotalTokens,
+				CachedInputTokens:   finalUsage.CachedInputTokens,
+				CacheCreationTokens: finalUsage.CacheCreationTokens,
+				UsageAvailable:      true,
+				EstimatedCost:       p.estimateCostWithCache(ctx, pCtx.OrgID, activeTarget.ModelID, finalUsage.PromptTokens, finalUsage.CachedInputTokens, finalUsage.CacheCreationTokens, finalUsage.CompletionTokens, 1.0),
+				LatencyMs:           &latencyMs,
+				Status:              "success",
+				Currency:            "USD",
+				Metadata:            evtMeta,
+				CreatedAt:           time.Now(),
 			})
 		} else {
 			p.emitUsageEvent(&usage.UsageEvent{
@@ -976,6 +1034,7 @@ func (p *DataPipeline) ExecuteChatStream(
 				OrgID:          pCtx.OrgID,
 				APIKeyID:       pCtx.APIKeyID,
 				AppID:          pCtx.AppID,
+				ProjectID:      pCtx.ProjectID,
 				UserID:         pCtx.UserID,
 				ProviderID:     &activeTarget.ProviderID,
 				ModelID:        &activeTarget.ModelID,
@@ -993,7 +1052,13 @@ func (p *DataPipeline) ExecuteChatStream(
 }
 
 func (p *DataPipeline) emitUsageEvent(evt *usage.UsageEvent) {
-	if p.usageChan != nil && evt != nil {
+	if evt == nil {
+		return
+	}
+	if p.onSpend != nil && evt.EstimatedCost != nil && *evt.EstimatedCost > 0 {
+		p.onSpend(context.Background(), evt)
+	}
+	if p.usageChan != nil {
 		if evt.UserID != nil && *evt.UserID != "" {
 			if evt.Metadata == nil {
 				evt.Metadata = make(map[string]any)
@@ -1005,7 +1070,9 @@ func (p *DataPipeline) emitUsageEvent(evt *usage.UsageEvent) {
 		select {
 		case p.usageChan <- evt:
 		default:
-			// Non-blocking drop if channel buffer is full
+			if p.metrics != nil {
+				p.metrics.RecordUsageDropped(evt.Status)
+			}
 		}
 	}
 }
@@ -1142,9 +1209,13 @@ func (p *DataPipeline) ExecuteEmbeddings(
 // PostgreSQL interception summaries stay aligned.
 func (p *DataPipeline) recordBlocked(pCtx *PipelineContext, model string, err error, latencyMs int64) {
 	code := "policy_blocked"
+	detail := ""
 	var gwErr *normalize.GatewayError
-	if errors.As(err, &gwErr) && gwErr.Code != "" {
-		code = gwErr.Code
+	if errors.As(err, &gwErr) {
+		if gwErr.Code != "" {
+			code = gwErr.Code
+		}
+		detail = gwErr.Message
 	}
 	reason := code
 	switch code {
@@ -1155,6 +1226,9 @@ func (p *DataPipeline) recordBlocked(pCtx *PipelineContext, model string, err er
 	}
 	if p.metrics != nil {
 		p.metrics.RecordBlocked(reason, model)
+	}
+	if p.onPolicyBlock != nil && (code == "guardrail_blocked" || code == "pii_violation") {
+		p.onPolicyBlock(pCtx, model, code, detail)
 	}
 	p.emitErrorUsageEvent(pCtx, nil, model, err, latencyMs)
 }
@@ -1178,6 +1252,7 @@ func (p *DataPipeline) emitErrorUsageEvent(pCtx *PipelineContext, target *routin
 		OrgID:          pCtx.OrgID,
 		APIKeyID:       pCtx.APIKeyID,
 		AppID:          pCtx.AppID,
+		ProjectID:      pCtx.ProjectID,
 		UserID:         pCtx.UserID,
 		UsageAvailable: false,
 		ErrorCode:      &errorCode,

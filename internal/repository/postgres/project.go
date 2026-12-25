@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainProject "github.com/betta-labs/bettagate/internal/domain/project"
+	domainProject "github.com/betta-labs/cobweb/internal/domain/project"
 )
 
 type ProjectRepository struct {
@@ -20,12 +20,12 @@ func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 	return &ProjectRepository{pool: pool}
 }
 
-const projectColumns = `id, organization_id, name, type, description, status, metadata, created_at, updated_at`
+const projectColumns = `id, organization_id, name, type, description, monthly_budget_usd, status, metadata, created_at, updated_at`
 
 func scanProject(row pgx.Row) (*domainProject.Project, error) {
 	var p domainProject.Project
 	var metaJSON []byte
-	if err := row.Scan(&p.ID, &p.OrgID, &p.Name, &p.Type, &p.Description, &p.Status, &metaJSON, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.OrgID, &p.Name, &p.Type, &p.Description, &p.MonthlyBudgetUSD, &p.Status, &metaJSON, &p.CreatedAt, &p.UpdatedAt); err != nil {
 		return nil, err
 	}
 	if len(metaJSON) > 0 {
@@ -40,11 +40,11 @@ func (r *ProjectRepository) Create(ctx context.Context, p *domainProject.Project
 	}
 	metaJSON, _ := json.Marshal(p.Metadata)
 	query := `
-		INSERT INTO projects (id, organization_id, name, type, description, status, metadata, created_at, updated_at)
-		VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2::uuid, $3, $4, $5,
-		        COALESCE(NULLIF($6, ''), 'active'), $7, now(), now())
+		INSERT INTO projects (id, organization_id, name, type, description, monthly_budget_usd, status, metadata, created_at, updated_at)
+		VALUES (COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), $2::uuid, $3, $4, $5, $6,
+		        COALESCE(NULLIF($7, ''), 'active'), $8, now(), now())
 		RETURNING ` + projectColumns
-	created, err := scanProject(r.pool.QueryRow(ctx, query, p.ID, p.OrgID, p.Name, p.Type, p.Description, p.Status, metaJSON))
+	created, err := scanProject(r.pool.QueryRow(ctx, query, p.ID, p.OrgID, p.Name, p.Type, p.Description, p.MonthlyBudgetUSD, p.Status, metaJSON))
 	if err != nil {
 		return fmt.Errorf("project: create failed: %w", err)
 	}
@@ -92,12 +92,13 @@ func (r *ProjectRepository) Update(ctx context.Context, p *domainProject.Project
 			name = COALESCE(NULLIF($2, ''), name),
 			type = COALESCE($3, type),
 			description = COALESCE($4, description),
-			status = COALESCE(NULLIF($5, ''), status),
-			metadata = $6,
+			monthly_budget_usd = COALESCE($5, monthly_budget_usd),
+			status = COALESCE(NULLIF($6, ''), status),
+			metadata = $7,
 			updated_at = now()
 		WHERE id = $1::uuid
 		RETURNING ` + projectColumns
-	updated, err := scanProject(r.pool.QueryRow(ctx, query, p.ID, p.Name, p.Type, p.Description, p.Status, metaJSON))
+	updated, err := scanProject(r.pool.QueryRow(ctx, query, p.ID, p.Name, p.Type, p.Description, p.MonthlyBudgetUSD, p.Status, metaJSON))
 	if err != nil {
 		return fmt.Errorf("project: update failed: %w", err)
 	}

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/redisclient"
+	"github.com/betta-labs/cobweb/internal/redisclient"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -35,11 +35,11 @@ func NewRedisStoreWithClient(client *redisclient.Client, maxEntries int) *RedisS
 }
 
 func (r *RedisStore) indexKey(model string) string {
-	return "bettagate:semcache:idx:" + model
+	return "cobweb:semcache:idx:" + model
 }
 
 func (r *RedisStore) entryKey(model, id string) string {
-	return "bettagate:semcache:entry:" + model + ":" + id
+	return "cobweb:semcache:entry:" + model + ":" + id
 }
 
 func (r *RedisStore) Get(ctx context.Context, model string, vec []float32, threshold float64) ([]byte, bool, error) {

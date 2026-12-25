@@ -3,11 +3,11 @@ global:
   evaluation_interval: 10s
 
 scrape_configs:
-  - job_name: "bettagate-gateway"
+  - job_name: "cobweb-gateway"
     metrics_path: "/metrics"
     static_configs:
-      - targets: ["bettagate:8080"]
-  - job_name: "bettagate-admin"
+      - targets: ["cobweb:8080"]
+  - job_name: "cobweb-admin"
     metrics_path: "/metrics"
     static_configs:
-      - targets: ["bettagate:8081"]
+      - targets: ["cobweb:8081"]

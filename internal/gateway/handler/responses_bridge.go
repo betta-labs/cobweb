@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/gateway/pipeline"
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/gateway/pipeline"
+	"github.com/betta-labs/cobweb/internal/provider"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 )
 
@@ -54,7 +54,7 @@ type responsesToolItem struct {
 }
 
 // parseOpenAIResponsesRequest translates an OpenAI /v1/responses request body
-// into BettaGate's unified provider.ChatRequest so Codex CLI and Responses SDK
+// into Cobweb's unified provider.ChatRequest so Codex CLI and Responses SDK
 // clients can target any chat-capable upstream (DeepSeek, Qwen, Anthropic, etc.).
 func parseOpenAIResponsesRequest(raw []byte) (*provider.ChatRequest, string, error) {
 	var body openAIResponsesBody

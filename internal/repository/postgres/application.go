@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainApp "github.com/betta-labs/bettagate/internal/domain/application"
+	domainApp "github.com/betta-labs/cobweb/internal/domain/application"
 )
 
 type ApplicationRepository struct {

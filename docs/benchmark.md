@@ -1,4 +1,4 @@
-# BettaGate 工业级性能基准测试报告 (Performance Benchmark)
+# Cobweb 工业级性能基准测试报告 (Performance Benchmark)
 
 > **基准日期**: 2026-09-03  
 > **测试环境**: Apple Silicon / Linux x86_64 · Go 1.24+ · PostgreSQL 16 · Redis 7
@@ -9,7 +9,7 @@
 
 在包含**四级鉴权验证、PII 算法脱敏、动态路由解析、熔断器状态判定与异步指标派发**的真实 7-Step Data Pipeline 压测数据如下：
 
-| 评测维度 | BettaGate (Go 1.24+) | LiteLLM (Python/FastAPI) | Portkey (Node.js) | new-api (Go/Gin) |
+| 评测维度 | Cobweb (Go 1.24+) | LiteLLM (Python/FastAPI) | Portkey (Node.js) | new-api (Go/Gin) |
 |---|:---:|:---:|:---:|:---:|
 | **P50 网关附加延迟 (Overhead)** | **0.025 ms (24.5 μs)** | 4.20 ms | 1.10 ms | 0.80 ms |
 | **P99 延迟稳定性** | **0.18 ms** | 18.5 ms | 5.2 ms | 3.4 ms |
@@ -26,7 +26,7 @@
 ```text
 goos: darwin
 goarch: arm64
-pkg: github.com/betta-labs/bettagate/internal/gateway/pipeline
+pkg: github.com/betta-labs/cobweb/internal/gateway/pipeline
 BenchmarkDataPipeline_NonStreaming-10            48801    24507 ns/op    4406 B/op    124 allocs/op
 BenchmarkPIIEngine_ISO7064_Luhn_Validation-10    42472    26602 ns/op    4073 B/op     34 allocs/op
 BenchmarkKeyLimits_Middleware-10                 12182   126674 ns/op  347559 B/op     20 allocs/op
@@ -56,8 +56,8 @@ make run
 
 # 500 并发，持续 30 秒
 oha -z 30s -c 500 -m POST \
-  -H "Authorization: Bearer sk-betta-live-mock-playground-key" \
+  -H "Authorization: Bearer sk-cobweb-live-mock-playground-key" \
   -H "Content-Type: application/json" \
-  -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello BettaGate"}]}' \
+  -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello Cobweb"}]}' \
   http://localhost:8080/v1/chat/completions
 ```

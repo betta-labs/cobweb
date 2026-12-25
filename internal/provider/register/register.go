@@ -6,23 +6,23 @@ package register
 //
 // Import this package exactly once in internal/app/app.go using a blank import:
 //
-//	import _ "github.com/betta-labs/bettagate/internal/provider/register"
+//	import _ "github.com/betta-labs/cobweb/internal/provider/register"
 
 import (
 	"fmt"
 	"net/http"
 
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/internal/provider/anthropic"
-	"github.com/betta-labs/bettagate/internal/provider/azure"
-	"github.com/betta-labs/bettagate/internal/provider/bailian"
-	"github.com/betta-labs/bettagate/internal/provider/bedrock"
-	"github.com/betta-labs/bettagate/internal/provider/deepseek"
-	"github.com/betta-labs/bettagate/internal/provider/gemini"
-	"github.com/betta-labs/bettagate/internal/provider/openai"
-	"github.com/betta-labs/bettagate/internal/provider/qianfan"
-	"github.com/betta-labs/bettagate/internal/provider/vertexai"
-	"github.com/betta-labs/bettagate/internal/provider/volcengine"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider/anthropic"
+	"github.com/betta-labs/cobweb/internal/provider/azure"
+	"github.com/betta-labs/cobweb/internal/provider/bailian"
+	"github.com/betta-labs/cobweb/internal/provider/bedrock"
+	"github.com/betta-labs/cobweb/internal/provider/deepseek"
+	"github.com/betta-labs/cobweb/internal/provider/gemini"
+	"github.com/betta-labs/cobweb/internal/provider/openai"
+	"github.com/betta-labs/cobweb/internal/provider/qianfan"
+	"github.com/betta-labs/cobweb/internal/provider/vertexai"
+	"github.com/betta-labs/cobweb/internal/provider/volcengine"
 )
 
 func init() {

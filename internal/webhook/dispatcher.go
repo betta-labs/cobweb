@@ -12,28 +12,34 @@ import (
 	"sync"
 	"time"
 
-	domainWebhook "github.com/betta-labs/bettagate/internal/domain/webhook"
-	"github.com/betta-labs/bettagate/internal/provider"
+	domainWebhook "github.com/betta-labs/cobweb/internal/domain/webhook"
+	"github.com/betta-labs/cobweb/internal/gateway/headers"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 type Dispatcher interface {
 	Dispatch(evt *domainWebhook.WebhookEvent)
 	RegisterEndpoint(ep *domainWebhook.WebhookEndpoint)
+	UnregisterEndpoint(id string)
 	Endpoints() []*domainWebhook.WebhookEndpoint
 }
 
 type AsyncDispatcher struct {
-	mu         sync.RWMutex
-	endpoints  []*domainWebhook.WebhookEndpoint
-	evtChan    chan *domainWebhook.WebhookEvent
-	httpClient *http.Client
+	mu           sync.RWMutex
+	endpoints    []*domainWebhook.WebhookEndpoint
+	evtChan      chan *domainWebhook.WebhookEvent
+	httpClient   *http.Client
+	debounceMu   sync.Mutex
+	debounceSeen map[string]time.Time
 }
 
 func NewAsyncDispatcher() *AsyncDispatcher {
 	d := &AsyncDispatcher{
-		endpoints:  make([]*domainWebhook.WebhookEndpoint, 0),
-		evtChan:    make(chan *domainWebhook.WebhookEvent, 1000),
-		httpClient: provider.GetSharedHTTPClient(),
+		endpoints:    make([]*domainWebhook.WebhookEndpoint, 0),
+		evtChan:      make(chan *domainWebhook.WebhookEvent, 1000),
+		httpClient:   provider.GetSharedHTTPClient(),
+		debounceSeen: make(map[string]time.Time),
 	}
 
 	go d.startWorker()
@@ -41,11 +47,66 @@ func NewAsyncDispatcher() *AsyncDispatcher {
 }
 
 func (d *AsyncDispatcher) RegisterEndpoint(ep *domainWebhook.WebhookEndpoint) {
+	if ep == nil {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if ep != nil && ep.Status == "active" {
+	for i, existing := range d.endpoints {
+		if existing.ID != "" && existing.ID == ep.ID {
+			if ep.Status == "active" {
+				d.endpoints[i] = ep
+			} else {
+				d.endpoints = append(d.endpoints[:i], d.endpoints[i+1:]...)
+			}
+			return
+		}
+	}
+	if ep.Status == "active" {
 		d.endpoints = append(d.endpoints, ep)
 	}
+}
+
+// UnregisterEndpoint removes a deleted or disabled endpoint from dispatch memory.
+func (d *AsyncDispatcher) UnregisterEndpoint(id string) {
+	if id == "" {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	filtered := d.endpoints[:0]
+	for _, ep := range d.endpoints {
+		if ep != nil && ep.ID != id {
+			filtered = append(filtered, ep)
+		}
+	}
+	d.endpoints = filtered
+}
+
+// DispatchDebounced suppresses duplicate webhook bursts sharing the same key
+// within minInterval while preserving non-blocking data-plane latency.
+func (d *AsyncDispatcher) DispatchDebounced(key string, minInterval time.Duration, evt *domainWebhook.WebhookEvent) {
+	if evt == nil {
+		return
+	}
+	if key != "" && minInterval > 0 {
+		now := time.Now()
+		d.debounceMu.Lock()
+		if last, ok := d.debounceSeen[key]; ok && now.Sub(last) < minInterval {
+			d.debounceMu.Unlock()
+			return
+		}
+		if len(d.debounceSeen) > 4096 {
+			for k, t := range d.debounceSeen {
+				if now.Sub(t) >= minInterval {
+					delete(d.debounceSeen, k)
+				}
+			}
+		}
+		d.debounceSeen[key] = now
+		d.debounceMu.Unlock()
+	}
+	d.Dispatch(evt)
 }
 
 func (d *AsyncDispatcher) Endpoints() []*domainWebhook.WebhookEndpoint {
@@ -97,6 +158,15 @@ func (d *AsyncDispatcher) isSubscribed(ep *domainWebhook.WebhookEndpoint, eventT
 	return false
 }
 
+// DeliverOnce synchronously delivers a single event to an endpoint with retries
+// (used for control-plane test pings without registering a permanent listener).
+func (d *AsyncDispatcher) DeliverOnce(ep *domainWebhook.WebhookEndpoint, evt *domainWebhook.WebhookEvent) {
+	if ep == nil || evt == nil {
+		return
+	}
+	go d.deliverWithRetry(ep, evt)
+}
+
 func (d *AsyncDispatcher) deliverWithRetry(ep *domainWebhook.WebhookEndpoint, evt *domainWebhook.WebhookEvent) {
 	payloadBytes, err := json.Marshal(evt)
 	if err != nil {
@@ -106,15 +176,21 @@ func (d *AsyncDispatcher) deliverWithRetry(ep *domainWebhook.WebhookEndpoint, ev
 	sig := generateHMACSignature(payloadBytes, ep.Secret)
 
 	backoffs := []time.Duration{500 * time.Millisecond, 1 * time.Second, 2 * time.Second}
+	var lastStatus int
+	var lastErr error
 	for attempt := 0; attempt <= len(backoffs); attempt++ {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, ep.URL, bytes.NewReader(payloadBytes))
 		if err != nil {
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "BettaGate-Webhook-Dispatcher/0.1.0")
+		req.Header.Set("User-Agent", "Cobweb-Webhook-Dispatcher/0.1.0")
 		if sig != "" {
-			req.Header.Set("X-BettaGate-Signature", "sha256="+sig)
+			// Emit the canonical Cobweb signature header plus the legacy
+			// BettaGate spelling so receivers keep verifying during the rename
+			// transition. The legacy header is removed in the next minor.
+			req.Header.Set(headers.Name(headers.SuffixSignature), "sha256="+sig)
+			req.Header.Set(headers.LegacyName(headers.SuffixSignature), "sha256="+sig)
 		}
 
 		resp, err := d.httpClient.Do(req)
@@ -122,7 +198,9 @@ func (d *AsyncDispatcher) deliverWithRetry(ep *domainWebhook.WebhookEndpoint, ev
 			resp.Body.Close()
 			return // Success
 		}
+		lastErr = err
 		if resp != nil {
+			lastStatus = resp.StatusCode
 			resp.Body.Close()
 		}
 
@@ -130,6 +208,13 @@ func (d *AsyncDispatcher) deliverWithRetry(ep *domainWebhook.WebhookEndpoint, ev
 			time.Sleep(backoffs[attempt])
 		}
 	}
+
+	logger.Warn(context.Background(), "webhook delivery exhausted retries",
+		logger.String("endpoint_id", ep.ID),
+		logger.String("event_type", evt.EventType),
+		logger.Int("status_code", lastStatus),
+		logger.Err(lastErr),
+	)
 }
 
 func generateHMACSignature(payload []byte, secret string) string {

@@ -53,6 +53,7 @@ type CircuitBreaker struct {
 	openedAt         atomic.Int64 // Unix nanoseconds
 	providerID       string
 	store            CircuitStateStore
+	onStateChange    func(providerID string, from, to CircuitState)
 }
 
 func NewCircuitBreaker(threshold int, cooldown time.Duration) *CircuitBreaker {
@@ -103,10 +104,13 @@ func (cb *CircuitBreaker) IsAvailable() bool {
 
 // RecordSuccess registers a successful request, resetting the failure count and returning state to Closed.
 func (cb *CircuitBreaker) RecordSuccess() {
+	prev := CircuitState(cb.state.Swap(int32(CircuitClosed)))
 	cb.consecutiveFails.Store(0)
-	cb.state.Store(int32(CircuitClosed))
 	if cb.store != nil {
 		cb.store.ResetCircuit(cb.providerID)
+	}
+	if prev != CircuitClosed && cb.onStateChange != nil && cb.providerID != "" {
+		cb.onStateChange(cb.providerID, prev, CircuitClosed)
 	}
 }
 
@@ -122,20 +126,24 @@ func (cb *CircuitBreaker) RecordFailure(statusCode int) {
 
 	if statusCode == http.StatusUnauthorized || fails >= cb.threshold {
 		cb.openedAt.Store(time.Now().UnixNano())
-		cb.state.Store(int32(CircuitOpen))
+		prev := CircuitState(cb.state.Swap(int32(CircuitOpen)))
 		if cb.store != nil {
 			cb.store.RecordCircuitOpen(cb.providerID, cb.cooldown)
+		}
+		if prev != CircuitOpen && cb.onStateChange != nil && cb.providerID != "" {
+			cb.onStateChange(cb.providerID, prev, CircuitOpen)
 		}
 	}
 }
 
 // CircuitBreakerRegistry manages per-provider CircuitBreaker instances in a thread-safe map.
 type CircuitBreakerRegistry struct {
-	mu        sync.RWMutex
-	breakers  map[string]*CircuitBreaker
-	threshold int
-	cooldown  time.Duration
-	store     CircuitStateStore
+	mu            sync.RWMutex
+	breakers      map[string]*CircuitBreaker
+	threshold     int
+	cooldown      time.Duration
+	store         CircuitStateStore
+	onStateChange func(providerID string, from, to CircuitState)
 }
 
 func NewCircuitBreakerRegistry(threshold int, cooldown time.Duration) *CircuitBreakerRegistry {
@@ -152,6 +160,16 @@ func (r *CircuitBreakerRegistry) SetStateStore(store CircuitStateStore) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store = store
+}
+
+// SetOnStateChange registers a callback invoked on Closed <-> Open transitions.
+func (r *CircuitBreakerRegistry) SetOnStateChange(fn func(providerID string, from, to CircuitState)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onStateChange = fn
+	for _, cb := range r.breakers {
+		cb.onStateChange = fn
+	}
 }
 
 // Get returns the CircuitBreaker for a given providerID, creating one if it doesn't exist.
@@ -174,6 +192,7 @@ func (r *CircuitBreakerRegistry) Get(providerID string) *CircuitBreaker {
 		cb = NewCircuitBreaker(r.threshold, r.cooldown)
 		cb.providerID = providerID
 		cb.store = r.store
+		cb.onStateChange = r.onStateChange
 		r.breakers[providerID] = cb
 	}
 	return cb

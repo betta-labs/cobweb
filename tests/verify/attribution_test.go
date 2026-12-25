@@ -1,4 +1,4 @@
-// Package verify contains end-to-end verification against a live BettaGate
+// Package verify contains end-to-end verification against a live Cobweb
 // stack (docker compose up -d --build). It is skipped when the stack is not
 // reachable, so `go test ./...` still works in plain CI runs.
 //
@@ -37,7 +37,7 @@ type apiClient struct {
 }
 
 func newAPIClient() *apiClient {
-	return &apiClient{hc: &http.Client{Timeout: 30 * time.Second}, token: os.Getenv("BG_ADMIN_TOKEN")}
+	return &apiClient{hc: &http.Client{Timeout: 30 * time.Second}, token: os.Getenv("COBWEB_ADMIN_TOKEN")}
 }
 
 func (c *apiClient) do(method, url string, body any, out any) error {

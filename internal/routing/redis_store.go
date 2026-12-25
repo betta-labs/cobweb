@@ -4,18 +4,28 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
-	"github.com/betta-labs/bettagate/internal/redisclient"
+	"github.com/betta-labs/cobweb/internal/redisclient"
 	"github.com/redis/go-redis/v9"
 )
 
-var rpmIncrScript = redis.NewScript(`
-local current = redis.call("INCR", KEYS[1])
-if current == 1 then
-	redis.call("EXPIRE", KEYS[1], tonumber(ARGV[1]))
+var rpmSlidingScript = redis.NewScript(`
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", tonumber(ARGV[1]) - tonumber(ARGV[2]))
+local cur = redis.call("ZCARD", KEYS[1])
+if cur >= tonumber(ARGV[3]) then
+	local oldest = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
+	local resetMs = tonumber(ARGV[2])
+	if #oldest >= 2 then
+		resetMs = (tonumber(oldest[2]) + tonumber(ARGV[2])) - tonumber(ARGV[1])
+		if resetMs < 1000 then resetMs = 1000 end
+	end
+	return {0, 0, resetMs}
 end
-return current
+redis.call("ZADD", KEYS[1], tonumber(ARGV[1]), ARGV[4])
+redis.call("EXPIRE", KEYS[1], 120)
+return {1, tonumber(ARGV[3]) - (cur + 1), tonumber(ARGV[2])}
 `)
 
 const redisOpTimeout = 200 * time.Millisecond
@@ -25,6 +35,7 @@ const redisOpTimeout = 200 * time.Millisecond
 type RedisDistributedStore struct {
 	client   *redisclient.Client
 	rpmLimit int
+	seq      atomic.Uint64
 }
 
 var _ CircuitStateStore = (*RedisDistributedStore)(nil)
@@ -51,34 +62,34 @@ func (s *RedisDistributedStore) Limit() int {
 }
 
 func (s *RedisDistributedStore) Allow(key string) (bool, int, time.Duration) {
+	if s.rpmLimit <= 0 {
+		return true, 0, 60 * time.Second
+	}
 	rdb := s.client.Raw()
 	if rdb == nil {
 		return true, s.rpmLimit, 60 * time.Second
 	}
 
-	now := time.Now()
-	minuteKey := fmt.Sprintf("bettagate:ratelimit:rpm:%s:%d", key, now.Unix()/60)
+	nowMs := time.Now().UnixMilli()
+	seq := s.seq.Add(1)
+	zsetKey := fmt.Sprintf("cobweb:ratelimit:rpm:sw:%s", key)
+	member := fmt.Sprintf("%d:%d", nowMs, seq)
 
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	count, err := rpmIncrScript.Run(ctx, rdb, []string{minuteKey}, 120).Int()
-	if err != nil {
+	res, err := rpmSlidingScript.Run(ctx, rdb, []string{zsetKey}, nowMs, 60000, s.rpmLimit, member).Int64Slice()
+	if err != nil || len(res) < 3 {
 		// Graceful fallback on Redis failure: fail open so gateway stays available
 		return true, s.rpmLimit, 60 * time.Second
 	}
 
-	remaining := s.rpmLimit - count
-	if remaining < 0 {
-		remaining = 0
-	}
-
-	resetIn := time.Duration(60-now.Second()) * time.Second
+	resetIn := time.Duration(res[2]) * time.Millisecond
 	if resetIn <= 0 {
 		resetIn = time.Second
 	}
 
-	return count <= s.rpmLimit, remaining, resetIn
+	return res[0] == 1, int(res[1]), resetIn
 }
 
 // SetCircuitCooldown records an upstream provider cooldown in Redis.
@@ -93,7 +104,7 @@ func (s *RedisDistributedStore) SetCircuitCooldown(providerID string, durationSe
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:circuit:cooldown:%s", providerID)
+	key := fmt.Sprintf("cobweb:circuit:cooldown:%s", providerID)
 	return rdb.Set(ctx, key, "open", time.Duration(durationSeconds)*time.Second).Err()
 }
 
@@ -118,7 +129,7 @@ func (s *RedisDistributedStore) ResetCircuit(providerID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:circuit:cooldown:%s", providerID)
+	key := fmt.Sprintf("cobweb:circuit:cooldown:%s", providerID)
 	_ = rdb.Del(ctx, key).Err()
 }
 
@@ -131,7 +142,7 @@ func (s *RedisDistributedStore) IsCircuitInCooldown(providerID string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:circuit:cooldown:%s", providerID)
+	key := fmt.Sprintf("cobweb:circuit:cooldown:%s", providerID)
 	n, err := rdb.Exists(ctx, key).Result()
 	return err == nil && n > 0
 }
@@ -146,7 +157,7 @@ func (s *RedisDistributedStore) SetProviderHealth(providerID string, healthy boo
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:health:%s", providerID)
+	key := fmt.Sprintf("cobweb:health:%s", providerID)
 	if healthy {
 		_ = rdb.Del(ctx, key).Err()
 		return
@@ -166,7 +177,7 @@ func (s *RedisDistributedStore) IsProviderHealthDown(providerID string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:health:%s", providerID)
+	key := fmt.Sprintf("cobweb:health:%s", providerID)
 	n, err := rdb.Exists(ctx, key).Result()
 	return err == nil && n > 0
 }
@@ -180,7 +191,7 @@ func (s *RedisDistributedStore) RecordLatency(providerID string, latency time.Du
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:latency:%s", providerID)
+	key := fmt.Sprintf("cobweb:latency:%s", providerID)
 	pipe := rdb.Pipeline()
 	pipe.LPush(ctx, key, latency.Milliseconds())
 	pipe.LTrim(ctx, key, 0, 9)
@@ -197,7 +208,7 @@ func (s *RedisDistributedStore) GetLatencyEMA(providerID string) time.Duration {
 	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
-	key := fmt.Sprintf("bettagate:latency:%s", providerID)
+	key := fmt.Sprintf("cobweb:latency:%s", providerID)
 	vals, err := rdb.LRange(ctx, key, 0, -1).Result()
 	if err != nil || len(vals) == 0 {
 		return 0

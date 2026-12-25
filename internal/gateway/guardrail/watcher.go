@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -15,7 +15,7 @@ type RuleLister interface {
 	ListAll(ctx context.Context) ([]*domainGuard.GuardrailRule, error)
 }
 
-// StartGuardrailWatcher listens on PostgreSQL channel bettagate_guardrail_changed
+// StartGuardrailWatcher listens on PostgreSQL channel cobweb_guardrail_changed
 // and atomically reloads all active guardrail rules across every gateway replica
 // whenever rules are inserted, updated, or deleted.
 func StartGuardrailWatcher(ctx context.Context, pool *pgxpool.Pool, lister RuleLister, engine Engine) error {
@@ -41,7 +41,7 @@ func StartGuardrailWatcher(ctx context.Context, pool *pgxpool.Pool, lister RuleL
 				}
 			}
 
-			if _, err = conn.Exec(ctx, "LISTEN bettagate_guardrail_changed"); err != nil {
+			if _, err = conn.Exec(ctx, "LISTEN cobweb_guardrail_changed"); err != nil {
 				conn.Release()
 				select {
 				case <-ctx.Done():
@@ -51,7 +51,7 @@ func StartGuardrailWatcher(ctx context.Context, pool *pgxpool.Pool, lister RuleL
 				}
 			}
 
-			logger.Info(ctx, "guardrail watcher: listening on bettagate_guardrail_changed")
+			logger.Info(ctx, "guardrail watcher: listening on cobweb_guardrail_changed")
 
 			for {
 				_, err := conn.Conn().WaitForNotification(ctx)

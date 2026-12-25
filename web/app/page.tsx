@@ -1,4 +1,5 @@
 'use client';
+import { readPreference, writePreference, STORAGE_NAMES } from '../lib/storage';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, getErrorMessage, Provider, APIKey, Application, UsageSummary, UsageEvent, TimeseriesPoint, ModelEntity } from '../lib/api';
@@ -49,7 +50,7 @@ export default function OverviewPage() {
       setModels(modelsRes);
       setApplications(appsRes);
       if (typeof window !== 'undefined') {
-        const cachedKey = window.sessionStorage.getItem('bettagate_runtime_api_key');
+        const cachedKey = readPreference('session', STORAGE_NAMES.runtimeApiKey);
         if (cachedKey) {
           setTestApiKey((prev) => prev || cachedKey);
         }
@@ -242,13 +243,11 @@ export default function OverviewPage() {
               <input
                 type="password"
                 className="form-input"
-                placeholder="sk-betta-live-..."
+                placeholder="sk-cobweb-live-..."
                 value={testApiKey}
                 onChange={(e) => {
                   setTestApiKey(e.target.value);
-                  if (typeof window !== 'undefined') {
-                    window.sessionStorage.setItem('bettagate_runtime_api_key', e.target.value);
-                  }
+                  writePreference('session', STORAGE_NAMES.runtimeApiKey, e.target.value);
                 }}
               />
             </div>

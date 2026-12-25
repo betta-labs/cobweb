@@ -1,4 +1,5 @@
 "use client";
+import { readPreference, writePreference, STORAGE_NAMES } from '../../lib/storage';
 
 import React, { useEffect, useState } from "react";
 import { api, APIKey, Application, getErrorMessage, Project } from "../../lib/api";
@@ -35,7 +36,7 @@ export default function APIKeysPage() {
 
     // Form
     const [name, setName] = useState("");
-    const [prefix, setPrefix] = useState("sk-betta-live");
+    const [prefix, setPrefix] = useState("sk-cobweb-live");
     const [monthlyBudget, setMonthlyBudget] = useState("");
     const [applicationId, setApplicationId] = useState("");
     const [projectId, setProjectId] = useState("");
@@ -98,9 +99,7 @@ export default function APIKeysPage() {
                 });
                 if (res.raw_key) {
                     setCreatedRawKey(res.raw_key);
-                    if (typeof window !== "undefined") {
-                        window.sessionStorage.setItem("bettagate_runtime_api_key", res.raw_key);
-                    }
+                    writePreference("session", STORAGE_NAMES.runtimeApiKey, res.raw_key);
                 }
             }
             setShowModal(false);
@@ -125,7 +124,7 @@ export default function APIKeysPage() {
     const openCreateModal = () => {
         setEditingKey(null);
         setName("");
-        setPrefix("sk-betta-live");
+        setPrefix("sk-cobweb-live");
         setMonthlyBudget("");
         setApplicationId("");
         setProjectId("");
@@ -186,21 +185,21 @@ export default function APIKeysPage() {
                 ? `${window.location.protocol}//${window.location.hostname}:8080`
                 : "http://localhost:8080");
         setConnectGatewayUrl(defaultGw.replace(/\/+$/, ""));
-        setConnectKeyValue(prefillKey || createdRawKey || "sk-betta-live-your-key");
+        setConnectKeyValue(prefillKey || createdRawKey || "sk-cobweb-live-your-key");
         setShowConnectModal(true);
     };
 
     const getAgentSnippet = () => {
         const gw = connectGatewayUrl.replace(/\/+$/, "");
-        const key = connectKeyValue.trim() || "sk-betta-live-your-key";
+        const key = connectKeyValue.trim() || "sk-cobweb-live-your-key";
         const model = connectModel.trim() || "claude-sonnet-5.5";
         switch (connectTab) {
             case "claude":
-                return `# Terminal env (Claude Code speaking Anthropic Messages via BettaGate)\nexport ANTHROPIC_BASE_URL="${gw}"\nexport ANTHROPIC_AUTH_TOKEN="${key}"\nexport ANTHROPIC_MODEL="${model}"\nclaude\n\n# Or ~/.claude/settings.json\n{\n  "env": {\n    "ANTHROPIC_BASE_URL": "${gw}",\n    "ANTHROPIC_AUTH_TOKEN": "${key}",\n    "ANTHROPIC_MODEL": "${model}"\n  }\n}`;
+                return `# Terminal env (Claude Code speaking Anthropic Messages via Cobweb)\nexport ANTHROPIC_BASE_URL="${gw}"\nexport ANTHROPIC_AUTH_TOKEN="${key}"\nexport ANTHROPIC_MODEL="${model}"\nclaude\n\n# Or ~/.claude/settings.json\n{\n  "env": {\n    "ANTHROPIC_BASE_URL": "${gw}",\n    "ANTHROPIC_AUTH_TOKEN": "${key}",\n    "ANTHROPIC_MODEL": "${model}"\n  }\n}`;
             case "codex":
-                return `# Terminal env (Codex CLI via BettaGate)\nexport OPENAI_BASE_URL="${gw}/v1"\nexport OPENAI_API_KEY="${key}"\ncodex -m "${model}"\n\n# Or ~/.codex/config.toml\nmodel = "${model}"\nmodel_provider = "bettagate"\n\n[model_providers.bettagate]\nname = "BettaGate"\nbase_url = "${gw}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"`;
+                return `# Terminal env (Codex CLI via Cobweb)\nexport OPENAI_BASE_URL="${gw}/v1"\nexport OPENAI_API_KEY="${key}"\ncodex -m "${model}"\n\n# Or ~/.codex/config.toml\nmodel = "${model}"\nmodel_provider = "cobweb"\n\n[model_providers.cobweb]\nname = "Cobweb"\nbase_url = "${gw}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"`;
             case "sdk":
-                return `# Python OpenAI SDK\nfrom openai import OpenAI\n\nclient = OpenAI(base_url="${gw}/v1", api_key="${key}")\nresp = client.chat.completions.create(\n    model="${model}",\n    messages=[{"role": "user", "content": "Hello BettaGate"}],\n)\n\n# TypeScript / Node.js\nimport OpenAI from "openai";\nconst openai = new OpenAI({ baseURL: "${gw}/v1", apiKey: "${key}" });`;
+                return `# Python OpenAI SDK\nfrom openai import OpenAI\n\nclient = OpenAI(base_url="${gw}/v1", api_key="${key}")\nresp = client.chat.completions.create(\n    model="${model}",\n    messages=[{"role": "user", "content": "Hello Cobweb"}],\n)\n\n# TypeScript / Node.js\nimport OpenAI from "openai";\nconst openai = new OpenAI({ baseURL: "${gw}/v1", apiKey: "${key}" });`;
             case "curl":
                 return `# OpenAI Chat Completions\ncurl -N ${gw}/v1/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${model}","stream":true,"messages":[{"role":"user","content":"Hello"}]}'\n\n# Anthropic Messages (supports native Anthropic OR cross-dialect translation)\ncurl -N ${gw}/v1/messages \\\n  -H "x-api-key: ${key}" \\\n  -H "anthropic-version: 2023-06-01" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${model}","max_tokens":1024,"stream":true,"messages":[{"role":"user","content":"Hello"}]}'`;
         }
@@ -625,14 +624,14 @@ export default function APIKeysPage() {
                                 value={prefix}
                                 onChange={(e) => setPrefix(e.target.value)}
                             >
-                                <option value="sk-betta-live">
-                                    sk-betta-live
+                                <option value="sk-cobweb-live">
+                                    sk-cobweb-live
                                 </option>
-                                <option value="sk-betta-dev">
-                                    sk-betta-dev
+                                <option value="sk-cobweb-dev">
+                                    sk-cobweb-dev
                                 </option>
-                                <option value="sk-betta-test">
-                                    sk-betta-test
+                                <option value="sk-cobweb-test">
+                                    sk-cobweb-test
                                 </option>
                             </select>
                         </div>

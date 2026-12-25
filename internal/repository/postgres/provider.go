@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainProvider "github.com/betta-labs/bettagate/internal/domain/provider"
-	"github.com/betta-labs/bettagate/pkg/crypto"
+	domainProvider "github.com/betta-labs/cobweb/internal/domain/provider"
+	"github.com/betta-labs/cobweb/pkg/crypto"
 )
 
 type ProviderRepository struct {
@@ -19,7 +19,7 @@ type ProviderRepository struct {
 	masterSecret string
 }
 
-const defaultMasterSecret = "bettagate-default-master-secret-32bytes"
+const defaultMasterSecret = "cobweb-default-master-secret-32bytes"
 
 func NewProviderRepository(pool *pgxpool.Pool, masterSecret string) *ProviderRepository {
 	if masterSecret == "" {

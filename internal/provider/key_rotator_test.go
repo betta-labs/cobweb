@@ -3,7 +3,7 @@ package provider_test
 import (
 	"testing"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 func TestKeyRotator_SingleKey(t *testing.T) {

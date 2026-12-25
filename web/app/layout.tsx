@@ -176,7 +176,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="text-[0.95rem] font-bold tracking-tight leading-none" style={{ fontFamily: 'var(--font-display)', color: 'var(--sidebar-foreground)' }}>
-            BettaGate
+            Cobweb
           </h1>
           <p className="text-[0.64rem] mt-0.5" style={{ color: 'var(--muted-foreground)' }}>
             Enterprise AI Gateway
@@ -315,7 +315,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center justify-center" style={{ width: 24, height: 24, borderRadius: 'var(--radius-sm)', background: 'var(--primary)', color: 'var(--primary-foreground)' }}>
                   <ShieldCheck style={{ width: 14, height: 14 }} strokeWidth={2.25} />
                 </div>
-                BettaGate
+                Cobweb
               </div>
               <div style={{ width: 30 }} />
             </header>

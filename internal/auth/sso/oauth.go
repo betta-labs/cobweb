@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/provider"
+	"github.com/betta-labs/cobweb/internal/provider"
 )
 
 type UserProfile struct {

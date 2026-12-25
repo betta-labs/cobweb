@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: BettaGate Enterprise AI Gateway API
+  title: Cobweb Enterprise AI Gateway API
   description: >
     Unified, reliable, OpenAI-compatible enterprise AI Gateway for model access,
     AES-256-GCM credential encryption, same-model failover, and request observability.

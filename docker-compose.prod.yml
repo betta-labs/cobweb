@@ -1,21 +1,21 @@
 services:
-  bettagate:
+  cobweb:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: bettagate-server
+    container_name: cobweb-server
     restart: always
     environment:
-      - BG_ENV=production
-      - BG_GATEWAY_ADDR=:8080
-      - BG_ADMIN_ADDR=:8081
-      - BG_DATABASE_URL=postgres://bettagate:bettagate_prod_secret@postgres:5432/bettagate?sslmode=disable
-      - BG_REDIS_URL=redis://redis:6379/0
-      - BG_LOG_LEVEL=info
-      - BG_LOG_DEV=false
-      - BG_SECURITY_MASTER_SECRET=${BG_SECURITY_MASTER_SECRET:-bettagate-prod-master-key-32b-secure!}
-      - BG_ADMIN_TOKEN=${BG_ADMIN_TOKEN:-bettagate-bootstrap-admin-token}
-      - BG_WEB_URL=http://localhost:3000
+      - COBWEB_ENV=production
+      - COBWEB_GATEWAY_ADDR=:8080
+      - COBWEB_ADMIN_ADDR=:8081
+      - COBWEB_DATABASE_URL=postgres://cobweb:cobweb_prod_secret@postgres:5432/cobweb?sslmode=disable
+      - COBWEB_REDIS_URL=redis://redis:6379/0
+      - COBWEB_LOG_LEVEL=info
+      - COBWEB_LOG_DEV=false
+      - COBWEB_SECURITY_MASTER_SECRET=${COBWEB_SECURITY_MASTER_SECRET:-cobweb-prod-master-key-32b-secure!}
+      - COBWEB_ADMIN_TOKEN=${COBWEB_ADMIN_TOKEN:-cobweb-bootstrap-admin-token}
+      - COBWEB_WEB_URL=http://localhost:3000
     ports:
       - "8080:8080" # Data Plane (OpenAI-compatible API)
       - "8081:8081" # Control Plane & Management API
@@ -25,13 +25,13 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - bettagate-net
+      - cobweb-net
 
   web:
     build:
       context: ./web
       dockerfile: Dockerfile
-    container_name: bettagate-web
+    container_name: cobweb-web
     restart: always
     environment:
       - NEXT_PUBLIC_GATEWAY_URL=http://localhost:8080
@@ -39,35 +39,35 @@ services:
     ports:
       - "3000:3000" # Web Console ("Paper & Ink" UI)
     depends_on:
-      - bettagate
+      - cobweb
     networks:
-      - bettagate-net
+      - cobweb-net
 
   postgres:
     image: postgres:16-alpine
-    container_name: bettagate-postgres
+    container_name: cobweb-postgres
     restart: always
     environment:
-      POSTGRES_USER: bettagate
-      POSTGRES_PASSWORD: bettagate_prod_secret
-      POSTGRES_DB: bettagate
+      POSTGRES_USER: cobweb
+      POSTGRES_PASSWORD: cobweb_prod_secret
+      POSTGRES_DB: cobweb
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Schema migrations (*.up.sql only) are applied automatically by bettagate at startup;
+      # Schema migrations (*.up.sql only) are applied automatically by cobweb at startup;
       # never mount raw ./migrations (which contains *.down.sql) into /docker-entrypoint-initdb.d.
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bettagate"]
+      test: ["CMD-SHELL", "pg_isready -U cobweb"]
       interval: 5s
       timeout: 5s
       retries: 5
     networks:
-      - bettagate-net
+      - cobweb-net
 
   redis:
     image: redis:7-alpine
-    container_name: bettagate-redis
+    container_name: cobweb-redis
     restart: always
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -80,23 +80,23 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - bettagate-net
+      - cobweb-net
 
   prometheus:
     image: prom/prometheus:v2.50.1
-    container_name: bettagate-prometheus
+    container_name: cobweb-prometheus
     restart: always
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090"
     networks:
-      - bettagate-net
+      - cobweb-net
 
 volumes:
   pgdata:
   redisdata:
 
 networks:
-  bettagate-net:
+  cobweb-net:
     driver: bridge

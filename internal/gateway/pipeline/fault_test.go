@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/routing"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/routing"
 )
 
 // TestFaultInjection_CircuitBreakerAndFailover tests that when Provider A returns 503 Service Unavailable,

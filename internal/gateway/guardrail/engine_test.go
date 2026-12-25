@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	domainGuard "github.com/betta-labs/bettagate/internal/domain/guardrail"
+	domainGuard "github.com/betta-labs/cobweb/internal/domain/guardrail"
 )
 
 func TestEngine_JailbreakHeuristic(t *testing.T) {

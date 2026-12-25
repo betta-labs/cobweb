@@ -4,27 +4,34 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainProject "github.com/betta-labs/bettagate/internal/domain/project"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainProject "github.com/betta-labs/cobweb/internal/domain/project"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 	"github.com/go-chi/chi/v5"
 )
 
 type ProjectHandler struct {
-	repo *postgres.ProjectRepository
+	repo           *postgres.ProjectRepository
+	onBudgetChange func(projectID string)
 }
 
 func NewProjectHandler(repo *postgres.ProjectRepository) *ProjectHandler {
 	return &ProjectHandler{repo: repo}
 }
 
+// SetBudgetInvalidator registers a cache invalidation callback invoked when project settings change.
+func (h *ProjectHandler) SetBudgetInvalidator(fn func(projectID string)) {
+	h.onBudgetChange = fn
+}
+
 type upsertProjectRequest struct {
-	Name        string         `json:"name"`
-	Type        *string        `json:"type,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	Status      string         `json:"status,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	Name             string         `json:"name"`
+	Type             *string        `json:"type,omitempty"`
+	Description      *string        `json:"description,omitempty"`
+	MonthlyBudgetUSD *float64       `json:"monthly_budget_usd,omitempty"`
+	Status           string         `json:"status,omitempty"`
+	Metadata         map[string]any `json:"metadata,omitempty"`
 }
 
 func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +54,7 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &domainProject.Project{
 		OrgID: orgID, Name: req.Name, Type: req.Type, Description: req.Description,
-		Status: req.Status, Metadata: req.Metadata,
+		MonthlyBudgetUSD: req.MonthlyBudgetUSD, Status: req.Status, Metadata: req.Metadata,
 	}
 	if err := h.repo.Create(r.Context(), p); err != nil {
 		normalize.WriteError(w, r, http.StatusBadRequest, "invalid_request_error", err.Error(), "create_failed")
@@ -147,11 +154,14 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	updated := &domainProject.Project{
 		ID: id, Name: req.Name, Type: req.Type, Description: req.Description,
-		Status: req.Status, Metadata: req.Metadata,
+		MonthlyBudgetUSD: req.MonthlyBudgetUSD, Status: req.Status, Metadata: req.Metadata,
 	}
 	if err := h.repo.Update(r.Context(), updated); err != nil {
 		normalize.WriteError(w, r, http.StatusBadRequest, "invalid_request_error", err.Error(), "update_failed")
 		return
+	}
+	if h.onBudgetChange != nil {
+		h.onBudgetChange(id)
 	}
 	normalize.WriteJSON(w, http.StatusOK, updated)
 }
@@ -174,6 +184,9 @@ func (h *ProjectHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.Delete(r.Context(), id); err != nil {
 		normalize.WriteError(w, r, http.StatusBadRequest, "invalid_request_error", err.Error(), "delete_failed")
 		return
+	}
+	if h.onBudgetChange != nil {
+		h.onBudgetChange(id)
 	}
 	normalize.WriteJSON(w, http.StatusOK, map[string]any{"status": "deleted", "id": id})
 }

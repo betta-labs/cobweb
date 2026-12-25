@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainApp "github.com/betta-labs/bettagate/internal/domain/application"
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainApp "github.com/betta-labs/cobweb/internal/domain/application"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 // TestSchemaMatchesCode exercises the key repository read paths against a real
@@ -23,9 +23,9 @@ import (
 // environments without Postgres (ci.yml). The e2e workflow starts the compose
 // stack before running tests, so this check runs for real there.
 func TestSchemaMatchesCode(t *testing.T) {
-	dsn := os.Getenv("BG_TEST_DATABASE_URL")
+	dsn := os.Getenv("COBWEB_TEST_DATABASE_URL")
 	if dsn == "" {
-		dsn = "postgres://bettagate:bettagate@localhost:5432/bettagate?sslmode=disable"
+		dsn = "postgres://cobweb:cobweb@localhost:5432/cobweb?sslmode=disable"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

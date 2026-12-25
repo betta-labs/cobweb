@@ -1,4 +1,4 @@
-# BettaGate Provider Integration Guide
+# Cobweb Provider Integration Guide
 
 Upstream provider adapters implement the `provider.Provider` Go interface:
 

@@ -1,5 +1,5 @@
 name: 🐛 Bug Report
-description: Create a report to help us fix a bug or issue in BettaGate.
+description: Create a report to help us fix a bug or issue in Cobweb.
 title: "[Bug]: "
 labels: ["bug", "triage"]
 body:
@@ -43,5 +43,5 @@ body:
     attributes:
       label: Code of Conduct
       options:
-        - label: I agree to follow BettaGate's Code of Conduct.
+        - label: I agree to follow Cobweb's Code of Conduct.
           required: true

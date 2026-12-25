@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	repoPostgres "github.com/betta-labs/bettagate/internal/repository/postgres"
+	repoPostgres "github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 // repositories groups all Postgres-backed stores constructed from a single pool.

@@ -7,7 +7,7 @@ import (
 
 func TestJWT_GenerateAndValidate(t *testing.T) {
 	secret := "test-master-secret-key-32bytes!"
-	token, err := GenerateJWT("user-123", "admin@bettagate.io", "Admin", "admin", secret, 1*time.Hour)
+	token, err := GenerateJWT("user-123", "admin@cobweb.io", "Admin", "admin", secret, 1*time.Hour)
 	if err != nil {
 		t.Fatalf("failed to generate JWT: %v", err)
 	}
@@ -17,14 +17,14 @@ func TestJWT_GenerateAndValidate(t *testing.T) {
 		t.Fatalf("failed to validate JWT: %v", err)
 	}
 
-	if claims.Sub != "user-123" || claims.Email != "admin@bettagate.io" || claims.Role != "admin" {
+	if claims.Sub != "user-123" || claims.Email != "admin@cobweb.io" || claims.Role != "admin" {
 		t.Errorf("unexpected claims payload: %+v", claims)
 	}
 }
 
 func TestJWT_ExpiredToken(t *testing.T) {
 	secret := "test-master-secret-key-32bytes!"
-	token, err := GenerateJWT("user-123", "admin@bettagate.io", "Admin", "admin", secret, -1*time.Second)
+	token, err := GenerateJWT("user-123", "admin@cobweb.io", "Admin", "admin", secret, -1*time.Second)
 	if err != nil {
 		t.Fatalf("failed to generate JWT: %v", err)
 	}

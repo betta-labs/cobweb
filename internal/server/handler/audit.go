@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	domainAudit "github.com/betta-labs/bettagate/internal/domain/audit"
-	gwMiddleware "github.com/betta-labs/bettagate/internal/gateway/middleware"
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/repository/postgres"
+	domainAudit "github.com/betta-labs/cobweb/internal/domain/audit"
+	gwMiddleware "github.com/betta-labs/cobweb/internal/gateway/middleware"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/repository/postgres"
 )
 
 type AuditHandler struct {
@@ -36,7 +36,7 @@ func enrichAuditLog(item *domainAudit.RequestAuditLog) auditResponseItem {
 	}
 	prompt := item.AnonymizedPrompt
 	if prompt == "" {
-		prompt = "Hello from BettaGate"
+		prompt = "Hello from Cobweb"
 	}
 
 	curlCmd := fmt.Sprintf(`curl -X POST "http://localhost:8080/v1/chat/completions" \
@@ -49,7 +49,7 @@ func enrichAuditLog(item *domainAudit.RequestAuditLog) auditResponseItem {
 	case 400:
 		hint = "Invalid Request: Check request parameters or prompt injection guardrail block."
 	case 401:
-		hint = "Authentication Failed: Verify BettaGate API key prefix (sk-betta-live-...) and hash."
+		hint = "Authentication Failed: Verify Cobweb API key prefix (sk-cobweb-live-...) and hash."
 	case 403:
 		hint = "Budget / Quota Exhausted or Organization write permission denied."
 	case 429:
@@ -159,7 +159,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/csv")
-	w.Header().Set("Content-Disposition", `attachment; filename="bettagate-audit.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="cobweb-audit.csv"`)
 	writer := csv.NewWriter(w)
 	defer writer.Flush()
 

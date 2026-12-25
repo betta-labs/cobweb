@@ -1,10 +1,10 @@
-# BettaGate developer targets
-APP_NAME       := bettagate
-CMD_DIR        := ./cmd/bettagate
+# Cobweb developer targets
+APP_NAME       := cobweb
+CMD_DIR        := ./cmd/cobweb
 BIN_DIR        := ./bin
 BIN            := $(BIN_DIR)/$(APP_NAME)
 
-export DATABASE_URL ?= postgres://bettagate:bettagate@localhost:5432/bettagate?sslmode=disable
+export DATABASE_URL ?= postgres://cobweb:cobweb@localhost:5432/cobweb?sslmode=disable
 
 MIGRATE_TOOL   ?= goose
 MIGRATIONS_DIR ?= ./migrations
@@ -17,10 +17,10 @@ LDFLAGS        ?= -s -w
 .PHONY: help run dev build test verify-attribution verify-e2e tidy fmt fmt-check hooks migrate compose-up compose-down compose-logs docker-up docker-down clean
 
 help:
-	@echo "BettaGate Makefile Commands:"
+	@echo "Cobweb Makefile Commands:"
 	@echo "  make run          - Run Go gateway backend locally"
 	@echo "  make dev          - Run Go backend and Web dashboard"
-	@echo "  make build        - Compile Go binary to bin/bettagate"
+	@echo "  make build        - Compile Go binary to bin/cobweb"
 	@echo "  make test         - Run all backend Go tests"
 	@echo "  make verify-attribution - Run end-to-end attribution/budget/failover verification (compose stack)"
 	@echo "  make tidy         - Run go mod tidy"
@@ -36,7 +36,7 @@ run:
 	$(GO) run $(GOFLAGS) $(CMD_DIR)
 
 dev:
-	@echo "==> Starting BettaGate Backend & Web Dashboard..."
+	@echo "==> Starting Cobweb Backend & Web Dashboard..."
 	$(GO) run $(GOFLAGS) $(CMD_DIR)
 
 build:

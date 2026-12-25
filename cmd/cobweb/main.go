@@ -5,8 +5,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/betta-labs/bettagate/internal/app"
-	"github.com/betta-labs/bettagate/internal/config"
+	"github.com/betta-labs/cobweb/internal/app"
+	"github.com/betta-labs/cobweb/internal/config"
 )
 
 func main() {

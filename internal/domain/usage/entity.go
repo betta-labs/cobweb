@@ -3,26 +3,29 @@ package usage
 import "time"
 
 type UsageEvent struct {
-	ID             string         `json:"id"`
-	RequestID      string         `json:"request_id"`
-	OrgID          string         `json:"organization_id"`
-	APIKeyID       *string        `json:"api_key_id,omitempty"`
-	AppID          *string        `json:"application_id,omitempty"`
-	UserID         *string        `json:"user_id,omitempty"`
-	ProviderID     *string        `json:"provider_id,omitempty"`
-	ModelID        *string        `json:"model_id,omitempty"`
-	InputTokens    int            `json:"input_tokens"`
-	OutputTokens   int            `json:"output_tokens"`
-	TotalTokens    int            `json:"total_tokens"`
-	UsageAvailable bool           `json:"usage_available"`
-	CacheHit       bool           `json:"cache_hit"`
-	EstimatedCost  *float64       `json:"estimated_cost,omitempty"`
-	Currency       string         `json:"currency"`
-	LatencyMs      *int64         `json:"latency_ms,omitempty"`
-	Status         string         `json:"status"`
-	ErrorCode      *string        `json:"error_code,omitempty"`
-	Metadata       map[string]any `json:"metadata"`
-	CreatedAt      time.Time      `json:"created_at"`
+	ID                  string         `json:"id"`
+	RequestID           string         `json:"request_id"`
+	OrgID               string         `json:"organization_id"`
+	APIKeyID            *string        `json:"api_key_id,omitempty"`
+	AppID               *string        `json:"application_id,omitempty"`
+	ProjectID           *string        `json:"project_id,omitempty"`
+	UserID              *string        `json:"user_id,omitempty"`
+	ProviderID          *string        `json:"provider_id,omitempty"`
+	ModelID             *string        `json:"model_id,omitempty"`
+	InputTokens         int            `json:"input_tokens"`
+	OutputTokens        int            `json:"output_tokens"`
+	TotalTokens         int            `json:"total_tokens"`
+	CachedInputTokens   int            `json:"cached_input_tokens,omitempty"`
+	CacheCreationTokens int            `json:"cache_creation_tokens,omitempty"`
+	UsageAvailable      bool           `json:"usage_available"`
+	CacheHit            bool           `json:"cache_hit"`
+	EstimatedCost       *float64       `json:"estimated_cost,omitempty"`
+	Currency            string         `json:"currency"`
+	LatencyMs           *int64         `json:"latency_ms,omitempty"`
+	Status              string         `json:"status"`
+	ErrorCode           *string        `json:"error_code,omitempty"`
+	Metadata            map[string]any `json:"metadata"`
+	CreatedAt           time.Time      `json:"created_at"`
 }
 
 type UsageSummary struct {
@@ -78,4 +81,33 @@ func CalculateCostWithRatio(inputTokens, outputTokens int, inputPrice1M, outputP
 	inputCost := (float64(inputTokens) / 1_000_000.0) * inputPrice1M
 	outputCost := (float64(outputTokens) / 1_000_000.0) * outputPrice1M
 	return (inputCost + outputCost) * ratio
+}
+
+// CalculateCostWithCache computes USD cost accounting separately for uncached
+// input tokens, prompt-cache read tokens (default 0.1x input price when
+// cacheReadPrice1M is nil), and prompt-cache creation tokens (default 1.25x
+// input price when cacheCreationPrice1M is nil).
+func CalculateCostWithCache(
+	totalInputTokens, cachedReadTokens, cacheCreationTokens, outputTokens int,
+	inputPrice1M, outputPrice1M float64,
+	cacheReadPrice1M, cacheCreationPrice1M *float64,
+	ratio float64,
+) float64 {
+	uncachedInput := totalInputTokens - cachedReadTokens - cacheCreationTokens
+	if uncachedInput < 0 {
+		uncachedInput = 0
+	}
+	readPrice := inputPrice1M * 0.10
+	if cacheReadPrice1M != nil {
+		readPrice = *cacheReadPrice1M
+	}
+	createPrice := inputPrice1M * 1.25
+	if cacheCreationPrice1M != nil {
+		createPrice = *cacheCreationPrice1M
+	}
+	inputCost := (float64(uncachedInput) / 1_000_000.0) * inputPrice1M
+	cacheReadCost := (float64(cachedReadTokens) / 1_000_000.0) * readPrice
+	cacheCreateCost := (float64(cacheCreationTokens) / 1_000_000.0) * createPrice
+	outputCost := (float64(outputTokens) / 1_000_000.0) * outputPrice1M
+	return (inputCost + cacheReadCost + cacheCreateCost + outputCost) * ratio
 }

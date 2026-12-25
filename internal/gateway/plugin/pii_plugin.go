@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/betta-labs/bettagate/internal/gateway/normalize"
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/gateway/headers"
+	"github.com/betta-labs/cobweb/internal/gateway/normalize"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
 type PIIPlugin struct {
@@ -39,7 +40,7 @@ func (p *PIIPlugin) OnRequest(ctx context.Context, pCtx *PluginContext, req *pro
 
 	// Check header override if present
 	if pCtx.Headers != nil {
-		if headerAction, ok := pCtx.Headers["x-betta-pii-action"]; ok && headerAction != "" {
+		if headerAction, ok := headers.Lookup(pCtx.Headers, headers.SuffixPIIAction); ok && headerAction != "" {
 			switch strings.ToLower(strings.TrimSpace(headerAction)) {
 			case "mask":
 				action = pii.ActionMask

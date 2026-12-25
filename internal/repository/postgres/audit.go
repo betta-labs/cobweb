@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainAudit "github.com/betta-labs/bettagate/internal/domain/audit"
+	domainAudit "github.com/betta-labs/cobweb/internal/domain/audit"
 )
 
 type AdminEventRepository struct {

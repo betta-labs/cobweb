@@ -8,12 +8,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	domainRouting "github.com/betta-labs/bettagate/internal/domain/routing"
-	"github.com/betta-labs/bettagate/internal/observability/logger"
+	domainRouting "github.com/betta-labs/cobweb/internal/domain/routing"
+	"github.com/betta-labs/cobweb/internal/observability/logger"
 )
 
 // RoutingRuleNotifyPayload matches the JSON string payload emitted by PostgreSQL
-// NOTIFY bettagate_routing_changed trigger in Migration 000011.
+// NOTIFY cobweb_routing_changed trigger in Migration 000009.
 type RoutingRuleNotifyPayload struct {
 	RuleID     string `json:"rule_id"`
 	OrgID      string `json:"org_id"`
@@ -25,7 +25,7 @@ type RuleGetter interface {
 	GetByID(ctx context.Context, id string) (*domainRouting.Rule, error)
 }
 
-// StartRoutingWatcher acquires a connection from the PG pool, issues LISTEN bettagate_routing_changed,
+// StartRoutingWatcher acquires a connection from the PG pool, issues LISTEN cobweb_routing_changed,
 // and continuously updates the in-memory Resolver in real-time (~10ms) when routing rules are created,
 // updated, or deleted. It reconnects automatically on connection drops until ctx is cancelled.
 func StartRoutingWatcher(ctx context.Context, pool *pgxpool.Pool, getter RuleGetter, resolver Resolver) error {
@@ -51,7 +51,7 @@ func StartRoutingWatcher(ctx context.Context, pool *pgxpool.Pool, getter RuleGet
 				}
 			}
 
-			_, err = conn.Exec(ctx, "LISTEN bettagate_routing_changed")
+			_, err = conn.Exec(ctx, "LISTEN cobweb_routing_changed")
 			if err != nil {
 				conn.Release()
 				select {
@@ -62,7 +62,7 @@ func StartRoutingWatcher(ctx context.Context, pool *pgxpool.Pool, getter RuleGet
 				}
 			}
 
-			logger.Info(ctx, "routing watcher: listening for real-time rule notifications on bettagate_routing_changed")
+			logger.Info(ctx, "routing watcher: listening for real-time rule notifications on cobweb_routing_changed")
 
 			for {
 				notification, err := conn.Conn().WaitForNotification(ctx)

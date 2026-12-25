@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/betta-labs/bettagate/internal/provider"
-	"github.com/betta-labs/bettagate/pkg/pii"
+	"github.com/betta-labs/cobweb/internal/provider"
+	"github.com/betta-labs/cobweb/pkg/pii"
 )
 
 // PluginContext carries metadata and mutable state throughout a request's lifecycle.
